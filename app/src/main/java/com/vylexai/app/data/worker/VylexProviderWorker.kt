@@ -14,16 +14,25 @@ import com.vylexai.app.R
 import com.vylexai.app.core.Shahada
 import com.vylexai.app.core.Taawwudh
 import com.vylexai.app.data.auth.AuthTokenStore
+import com.vylexai.app.data.conditions.GateSnapshot
+import com.vylexai.app.data.conditions.OperatingGate
+import com.vylexai.app.data.conditions.labelRes
 import com.vylexai.app.data.heartbeat.HeartbeatRepository
 import com.vylexai.app.data.inference.SampleGallery
 import com.vylexai.app.data.integrity.PlayIntegrityTokenProvider
 import com.vylexai.app.data.net.VylexException
 import com.vylexai.app.data.tasks.TaskRepository
+import com.vylexai.app.domain.conditions.PauseReason
 import com.vylexai.app.domain.inference.InferenceEngine
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 
 /**
  * Background AI worker. Cycles through bundled samples, runs real on-device
@@ -35,6 +44,12 @@ import kotlinx.coroutines.delay
  *
  * The worker elevates itself to a foreground service so Android won't kill it
  * while the user is away.
+ *
+ * Operating conditions (charger, battery, network, temperature) are enforced by
+ * [OperatingGate]: before each task the loop checks the live gate decision and, when
+ * paused, suspends without fetching or executing work. The foreground service stays
+ * up and its notification shows the pause reason; the loop resumes on its own as soon
+ * as the gate opens again (battery / network / thermal callbacks, no polling).
  */
 @HiltWorker
 class VylexProviderWorker @AssistedInject constructor(
@@ -47,14 +62,26 @@ class VylexProviderWorker @AssistedInject constructor(
     private val heartbeat: HeartbeatRepository,
     private val deviceIds: DeviceIdProvider,
     private val store: WorkerStore,
-    private val integrity: PlayIntegrityTokenProvider
+    private val integrity: PlayIntegrityTokenProvider,
+    private val gate: OperatingGate
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun getForegroundInfo(): ForegroundInfo = buildForegroundInfo(0)
+    override suspend fun getForegroundInfo(): ForegroundInfo = buildForegroundInfo(0, null)
 
-    override suspend fun doWork(): Result {
-        setForeground(buildForegroundInfo(0))
+    override suspend fun doWork(): Result = coroutineScope {
+        setForeground(buildForegroundInfo(0, null))
         store.setEnabled(true)
+        // Hot view of the gate for this invocation; the collector is cancelled on exit.
+        val conditions = gate.snapshots().stateIn(this)
+        try {
+            runLoop(conditions)
+        } finally {
+            this.coroutineContext.cancelChildren()
+        }
+    }
+
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
+    private suspend fun runLoop(conditions: StateFlow<GateSnapshot>): Result {
         val deviceId = deviceIds.get()
         val authenticated = tokens.isAuthenticated()
 
@@ -62,6 +89,10 @@ class VylexProviderWorker @AssistedInject constructor(
         try {
             val samples = gallery.samples
             while (completed < MAX_TASKS_PER_INVOCATION) {
+                // 0. Operating conditions: never fetch or execute while paused.
+                awaitRunnable(conditions, completed)
+                val live = conditions.value.conditions
+
                 // 1. Pull a server-dispatched task first (best-effort).
                 //    On network/auth failure we fall through to local-only inference
                 //    so the local UI still shows meaningful telemetry.
@@ -107,10 +138,10 @@ class VylexProviderWorker @AssistedInject constructor(
                         }
                         heartbeat.send(
                             deviceId = deviceId,
-                            batteryPct = null,
-                            tempC = null,
-                            isCharging = true,
-                            networkType = "wifi",
+                            batteryPct = live.batteryPct,
+                            tempC = live.tempC?.toDouble(),
+                            isCharging = live.plugged,
+                            networkType = live.network.name.lowercase(),
                             integrityToken = integrityToken
                         )
                     }.onFailure { t ->
@@ -120,20 +151,17 @@ class VylexProviderWorker @AssistedInject constructor(
 
                 store.recordCompletedTask(REWARD_PER_TASK, result.latencyMs)
                 completed += 1
-                setForeground(buildForegroundInfo(completed))
+                setForeground(buildForegroundInfo(completed, null))
                 delay(INTER_TASK_DELAY_MS.milliseconds)
             }
             // Self-reschedule: chain another expedited one-shot immediately so the
             // counter keeps climbing instead of freezing for the periodic 15-min tick.
             // Only if the user hasn't toggled off in the meantime.
             if (store.currentEnabled()) {
+                // No WorkManager network constraint: OperatingGate owns network gating so a
+                // network drop pauses (with a visible reason) instead of killing the service.
                 val next = androidx.work.OneTimeWorkRequestBuilder<VylexProviderWorker>()
                     .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                    .setConstraints(
-                        androidx.work.Constraints.Builder()
-                            .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                            .build()
-                    )
                     .build()
                 androidx.work.WorkManager.getInstance(applicationContext).enqueueUniqueWork(
                     WORK_NAME + ":oneshot",
@@ -156,16 +184,40 @@ class VylexProviderWorker @AssistedInject constructor(
         }
     }
 
-    private fun buildForegroundInfo(completed: Int): ForegroundInfo {
-        ensureChannel()
-        val text = if (completed == 0) {
-            "Warming up…"
-        } else {
-            "$completed task${if (completed == 1) "" else "s"} this session"
+    /**
+     * Suspends until the gate allows computing. While paused, mirrors the reason into
+     * the persistent notification and [WorkerStore] (for the dashboard). The foreground
+     * service is never stopped here.
+     */
+    private suspend fun awaitRunnable(conditions: StateFlow<GateSnapshot>, completed: Int) {
+        if (conditions.value.decision.canRun) return
+        var shown: PauseReason? = null
+        conditions.first { snapshot ->
+            val reason = snapshot.decision.reason
+            if (!snapshot.decision.canRun && reason != null && reason != shown) {
+                shown = reason
+                store.setPauseReason(reason)
+                setForeground(buildForegroundInfo(completed, reason))
+            }
+            snapshot.decision.canRun
         }
+        store.setPauseReason(null)
+        setForeground(buildForegroundInfo(completed, null))
+    }
+
+    private fun buildForegroundInfo(completed: Int, paused: PauseReason?): ForegroundInfo {
+        ensureChannel()
+        val text = when {
+            paused != null -> applicationContext.getString(paused.labelRes)
+            completed == 0 -> "Warming up…"
+            else -> "$completed task${if (completed == 1) "" else "s"} this session"
+        }
+        val title = applicationContext.getString(
+            if (paused != null) R.string.worker_notification_title_paused else R.string.worker_notification_title
+        )
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("VylexAI is contributing compute")
+            .setContentTitle(title)
             .setContentText(text)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

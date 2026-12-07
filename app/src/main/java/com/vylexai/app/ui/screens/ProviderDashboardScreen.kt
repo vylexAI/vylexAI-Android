@@ -27,10 +27,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vylexai.app.R
+import com.vylexai.app.data.conditions.labelRes
 import com.vylexai.app.ui.components.GlassCard
 import com.vylexai.app.ui.components.MetricTile
 import com.vylexai.app.ui.components.SectionTitle
@@ -51,6 +54,7 @@ fun ProviderDashboardScreen(
 ) {
     val worker by workerViewModel.state.collectAsStateWithLifecycle()
     val active = worker.enabled
+    val pauseReason = worker.pauseReason.takeIf { active }
     val dash by viewModel.state.collectAsStateWithLifecycle()
 
     Column(
@@ -86,8 +90,12 @@ fun ProviderDashboardScreen(
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatusChip(
-                        text = if (active) "Active" else "Paused",
-                        tone = if (active) StatusTone.Active else StatusTone.Idle
+                        text = if (active && pauseReason == null) "Active" else "Paused",
+                        tone = when {
+                            !active -> StatusTone.Idle
+                            pauseReason != null -> StatusTone.Warning
+                            else -> StatusTone.Active
+                        }
                     )
                     Spacer(Modifier.weight(1f))
                     Switch(
@@ -102,20 +110,21 @@ fun ProviderDashboardScreen(
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = if (active) {
-                        "Your node is serving the network."
-                    } else {
-                        "Node paused — flip the switch to start contributing."
+                    text = when {
+                        pauseReason != null -> stringResource(pauseReason.labelRes)
+                        active -> "Your node is serving the network."
+                        else -> "Node paused — flip the switch to start contributing."
                     },
                     style = MaterialTheme.typography.titleMedium,
                     color = VylexPalette.Text100
                 )
                 Text(
-                    text = if (active && worker.tasksCompletedToday > 0) {
-                        "Today · ${worker.tasksCompletedToday} tasks · " +
-                            "${"%.3f".format(worker.bsaiEarnedToday)} BSAI"
-                    } else {
-                        "Tasks run while online with a healthy battery."
+                    text = when {
+                        pauseReason != null -> stringResource(R.string.pause_reason_hint)
+                        active && worker.tasksCompletedToday > 0 ->
+                            "Today · ${worker.tasksCompletedToday} tasks · " +
+                                "${"%.3f".format(worker.bsaiEarnedToday)} BSAI"
+                        else -> "Tasks run on a charger with a healthy battery and your chosen network."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = VylexPalette.Text500,

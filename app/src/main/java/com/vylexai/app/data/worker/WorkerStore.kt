@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.vylexai.app.domain.conditions.PauseReason
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,7 +34,9 @@ class WorkerStore @Inject constructor(
             latencyHistoryMs = it[KEY_LATENCY_HISTORY]
                 ?.split(',')
                 ?.mapNotNull { v -> v.toIntOrNull() }
-                ?: emptyList()
+                ?: emptyList(),
+            pauseReason = it[KEY_PAUSE_REASON]
+                ?.let { name -> PauseReason.entries.firstOrNull { r -> r.name == name } }
         )
     }
 
@@ -44,6 +47,14 @@ class WorkerStore @Inject constructor(
         context.workerDataStore.edit {
             it[KEY_ENABLED] = value
             if (value) it[KEY_LAST_STARTED] = System.currentTimeMillis()
+            if (!value) it.remove(KEY_PAUSE_REASON)
+        }
+    }
+
+    /** Why the running worker is currently paused by operating conditions; `null` = computing. */
+    suspend fun setPauseReason(reason: PauseReason?) {
+        context.workerDataStore.edit {
+            if (reason == null) it.remove(KEY_PAUSE_REASON) else it[KEY_PAUSE_REASON] = reason.name
         }
     }
 
@@ -83,6 +94,7 @@ class WorkerStore @Inject constructor(
         val KEY_LAST_ERROR = stringPreferencesKey("last_error")
         val KEY_LAST_LATENCY_MS = intPreferencesKey("last_latency_ms")
         val KEY_LATENCY_HISTORY = stringPreferencesKey("latency_history")
+        val KEY_PAUSE_REASON = stringPreferencesKey("pause_reason")
     }
 }
 
@@ -94,5 +106,6 @@ data class WorkerSnapshot(
     val lastHeartbeatAt: Long,
     val lastError: String?,
     val lastLatencyMs: Int,
-    val latencyHistoryMs: List<Int>
+    val latencyHistoryMs: List<Int>,
+    val pauseReason: PauseReason? = null
 )

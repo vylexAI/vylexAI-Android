@@ -1,4 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">VylexAI</string>
+
+    <!-- Provider worker notification -->
+    <string name="worker_notification_title">VylexAI is contributing compute</string>
+    <string name="worker_notification_title_paused">VylexAI provider mode</string>
+
+    <!-- Operating-condition pause reasons (notification + provider dashboard) -->
+    <string name="pause_reason_device_overheating">Paused — phone is overheating</string>
+    <string name="pause_reason_battery_too_warm">Paused — battery too warm</string>
+    <string name="pause_reason_battery_too_cold">Paused — battery too cold</string>
+    <string name="pause_reason_waiting_for_charger">Paused — waiting for charger</string>
+    <string name="pause_reason_battery_low" formatted="false">Paused — charging to 20%</string>
+    <string name="pause_reason_no_network">Paused — no network</string>
+    <string name="pause_reason_no_wifi">Paused — no Wi-Fi</string>
+    <string name="pause_reason_no_mobile_data">Paused — no mobile data</string>
+    <string name="pause_reason_hint">Computing resumes automatically once conditions are met.</string>
+
+    <!-- Settings · operating conditions -->
+    <string name="settings_section_conditions">Operating conditions</string>
+    <string name="settings_network_label">Compute on</string>
+    <string name="settings_network_wifi_only">Wi-Fi only</string>
+    <string name="settings_network_mobile_only">Mobile data only</string>
+    <string name="settings_network_both">Wi-Fi and mobile data</string>
+    <string name="settings_keep_on_battery">Keep computing on battery</string>
+    <string name="settings_keep_on_battery_hint" formatted="false">After unplugging, continue while battery stays at 20% or more.</string>
+    <string name="settings_conditions_rules" formatted="false">Starts only on a charger with at least 20% battery. Pauses at 40 °C or below 5 °C battery temperature and resumes at 36 °C.</string>
 </resources>

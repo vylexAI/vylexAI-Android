@@ -1,10 +1,8 @@
 package com.vylexai.app.data.worker
 
 import android.content.Context
-import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -18,7 +16,8 @@ import javax.inject.Singleton
  * Public façade over WorkManager for the provider loop.
  *
  * MVP behavior:
- *   start()   — enqueues an expedited one-shot + a 15-minute periodic job.
+ *   start()   — enqueues an expedited one-shot + a 15-minute periodic job. Operating
+ *               conditions are gated inside the worker (see OperatingGate).
  *   stop()    — cancels both.
  *   isActive  — WorkManager-reported state (observed by the dashboard).
  */
@@ -31,20 +30,12 @@ class WorkerController @Inject constructor(
 
     suspend fun start() {
         store.setEnabled(true)
-        // Expedited jobs only support network + storage constraints
-        // (IllegalArgumentException at WorkRequest.Builder.build otherwise).
-        val expeditedConstraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-        // Periodic worker can carry the battery-not-low guard.
-        val periodicConstraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .setRequiresBatteryNotLow(true)
-            .build()
-
+        // No WorkManager battery/network constraints on purpose: OperatingGate enforces the
+        // charger / battery / network / temperature rules inside the running worker, so a
+        // condition change pauses with a visible reason instead of WorkManager stopping the
+        // foreground service.
         val oneShot = OneTimeWorkRequestBuilder<VylexProviderWorker>()
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            .setConstraints(expeditedConstraints)
             .build()
         workManager.enqueueUniqueWork(
             VylexProviderWorker.WORK_NAME + ":oneshot",
@@ -55,12 +46,11 @@ class WorkerController @Inject constructor(
         val periodic = PeriodicWorkRequestBuilder<VylexProviderWorker>(
             PERIODIC_INTERVAL_MINUTES,
             TimeUnit.MINUTES
-        )
-            .setConstraints(periodicConstraints)
-            .build()
+        ).build()
+        // UPDATE (not KEEP) so installs upgraded from <= 0.1.12 drop the old constraints.
         workManager.enqueueUniquePeriodicWork(
             VylexProviderWorker.WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             periodic
         )
     }
