@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me-in-prod"
     jwt_expires_minutes: int = 60 * 24
     jwt_algorithm: str = "HS256"
+
+    # Task distribution (VYLEX-26). A claimed task returns to the queue when its
+    # lease runs out; a device gets at most this many tasks per rolling 24 h.
+    task_lease_minutes: int = 15
+    task_daily_cap_per_device: int = 48
     play_integrity_project_number: str | None = None
     play_integrity_package: str = "com.vylexai.app"
     env: str = "dev"

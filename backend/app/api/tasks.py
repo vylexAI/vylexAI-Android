@@ -6,17 +6,30 @@ Flow:
 
 Quorum rule: majority of result_hashes wins. Matching providers get paid (ledger credit),
 losing providers are rejected (no payment, no slash in MVP).
+
+Known-answer jobs (job.params["expected_hash"], used by network-calibration jobs):
+each submission is settled on its own: equal to the expected hash -> accepted and paid,
+anything else -> rejected. No majority needed, so a lone phone still gets paid.
+
+Distribution rules (VYLEX-26):
+  - lease: a claimed task carries deadline = now + task_lease_minutes; expired (or legacy
+    deadline-less) assigned tasks go back to pending at the start of every /tasks/next.
+  - fair share: a device gets at most task_daily_cap_per_device tasks per rolling 24 h.
+  - one replica per device per job, so replication > 1 really means different phones.
+  - the claim is one UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING.
 """
 
 from __future__ import annotations
 
 import uuid
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.orm import aliased
 
+from app.core.config import settings
 from app.deps import CurrentUser, DbSession
 from app.models import Device, Job, JobState, LedgerEntry, Task, TaskState
 from app.schemas import TaskOut, TaskResultIn
@@ -40,23 +53,61 @@ async def next_task(
         db.add(device)
         await db.flush()
 
-    # Atomically claim the oldest pending task via SKIP LOCKED-style UPDATE ... RETURNING.
-    pending_id = await db.scalar(
-        select(Task.id).where(Task.state == TaskState.PENDING).order_by(Task.created_at).limit(1)
+    now = datetime.now(UTC)
+
+    # Lease: give expired (or legacy deadline-less) claims back to the queue.
+    await db.execute(
+        update(Task)
+        .where(
+            Task.state == TaskState.ASSIGNED,
+            or_(Task.deadline.is_(None), Task.deadline < now),
+        )
+        .values(state=TaskState.PENDING, device_id=None, deadline=None)
     )
-    if pending_id is None:
-        # Persist the auto-register even if there's no pending task to claim.
+
+    # Fair share: open claims plus everything this device submitted in the last 24 h.
+    taken_24h = await db.scalar(
+        select(func.count(Task.id)).where(
+            Task.device_id == device.id,
+            or_(
+                Task.state == TaskState.ASSIGNED,
+                Task.submitted_at >= now - timedelta(hours=24),
+            ),
+        )
+    )
+    if (taken_24h or 0) >= settings.task_daily_cap_per_device:
         await db.commit()
         return None
 
-    await db.execute(
-        update(Task)
-        .where(Task.id == pending_id, Task.state == TaskState.PENDING)
-        .values(state=TaskState.ASSIGNED, device_id=device.id)
+    # Claim the oldest pending task of a job this device has not worked on yet.
+    candidate, mine = aliased(Task), aliased(Task)
+    candidate_id = (
+        select(candidate.id)
+        .where(
+            candidate.state == TaskState.PENDING,
+            candidate.job_id.not_in(select(mine.job_id).where(mine.device_id == device.id)),
+        )
+        .order_by(candidate.created_at)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+        .scalar_subquery()
     )
-    task = await db.get(Task, pending_id)
-    if task is None:  # raced against another node
+    claimed_id = await db.scalar(
+        update(Task)
+        .where(Task.id == candidate_id, Task.state == TaskState.PENDING)
+        .values(
+            state=TaskState.ASSIGNED,
+            device_id=device.id,
+            deadline=now + timedelta(minutes=settings.task_lease_minutes),
+        )
+        .returning(Task.id)
+    )
+    if claimed_id is None:
+        # Nothing to claim (or lost a race). Persist auto-register + lease reclaim.
+        await db.commit()
         return None
+
+    task = await db.get(Task, claimed_id, populate_existing=True)
     job = await db.get(Job, task.job_id)
     if job is None:
         raise HTTPException(status_code=500, detail="orphan_task")
@@ -73,12 +124,46 @@ async def next_task(
     )
 
 
+def _credit(db, task: Task, device: Device | None) -> None:
+    if device is not None:
+        db.add(
+            LedgerEntry(
+                user_id=device.user_id,
+                amount_bsai=task.reward_bsai,
+                kind="reward",
+                ref_task_id=task.id,
+                ref_job_id=task.job_id,
+                note="task accepted",
+            )
+        )
+
+
 async def _maybe_finalize_job(db, job_id: uuid.UUID) -> None:
-    """Once all tasks for a job are submitted, pick the majority hash and settle."""
+    """Settle submissions: known-answer jobs one by one, others by majority once all are in."""
+    job = await db.get(Job, job_id)
     tasks = (
         await db.scalars(select(Task).where(Task.job_id == job_id))
     ).all()
-    if not tasks or any(t.state in (TaskState.PENDING, TaskState.ASSIGNED) for t in tasks):
+    if job is None or not tasks:
+        return
+    open_tasks = any(t.state in (TaskState.PENDING, TaskState.ASSIGNED) for t in tasks)
+
+    expected = (job.params or {}).get("expected_hash")
+    if expected:
+        for task in tasks:
+            if task.state != TaskState.SUBMITTED:
+                continue
+            if task.result_hash == expected:
+                task.state = TaskState.ACCEPTED
+                _credit(db, task, await db.get(Device, task.device_id) if task.device_id else None)
+            else:
+                task.state = TaskState.REJECTED
+        if not open_tasks:
+            job.state = JobState.DONE
+            job.completed_at = datetime.now(UTC)
+        return
+
+    if open_tasks:
         return  # still waiting
 
     hashes = [t.result_hash for t in tasks if t.result_hash]
@@ -89,26 +174,12 @@ async def _maybe_finalize_job(db, job_id: uuid.UUID) -> None:
     for task in tasks:
         if task.result_hash == winner:
             task.state = TaskState.ACCEPTED
-            # credit the provider
-            device = await db.get(Device, task.device_id) if task.device_id else None
-            if device is not None:
-                db.add(
-                    LedgerEntry(
-                        user_id=device.user_id,
-                        amount_bsai=task.reward_bsai,
-                        kind="reward",
-                        ref_task_id=task.id,
-                        ref_job_id=task.job_id,
-                        note="task accepted",
-                    )
-                )
+            _credit(db, task, await db.get(Device, task.device_id) if task.device_id else None)
         elif task.state == TaskState.SUBMITTED:
             task.state = TaskState.REJECTED
 
-    job = await db.get(Job, job_id)
-    if job is not None:
-        job.state = JobState.DONE
-        job.completed_at = datetime.now(UTC)
+    job.state = JobState.DONE
+    job.completed_at = datetime.now(UTC)
 
 
 @router.post("/result")

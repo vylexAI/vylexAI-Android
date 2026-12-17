@@ -22,7 +22,12 @@ router = APIRouter(prefix="/network", tags=["network"])
 async def network_stats(db: DbSession) -> dict:
     last_24h = datetime.now(UTC) - timedelta(hours=24)
 
-    users_total = await db.scalar(select(func.count(User.id))) or 0
+    # System accounts (demo seed, network calibration) are not people.
+    users_total = await db.scalar(
+        select(func.count(User.id)).where(
+            User.email.not_like("%@vylexai.example"), User.email.not_like("%@vylexai.invalid")
+        )
+    ) or 0
     devices_total = await db.scalar(select(func.count(Device.id))) or 0
     devices_active_24h = (
         await db.scalar(
