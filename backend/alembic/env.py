@@ -16,7 +16,7 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-sync_url = settings.database_url.replace("+asyncpg", "")
+sync_url = settings.database_url.replace("+asyncpg", "+psycopg2")  # explicit: SQLAlchemy 2.1 defaults to psycopg 3
 config.set_main_option("sqlalchemy.url", sync_url)
 
 target_metadata = Base.metadata

@@ -4,14 +4,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, devices, heartbeat, jobs, tasks, wallet_stats
+from app.api import auth, devices, heartbeat, jobs, network_stats, tasks, wallet_stats
 from app.core.config import settings
-from app.core.observability import init_sentry
 from app.core.shahada import SHAHADA_MAGIC_U64
-
-# Sentry init must run before FastAPI is constructed so its middleware
-# can hook the ASGI cycle. No-op when settings.sentry_dsn is unset.
-init_sentry()
 
 
 @asynccontextmanager
@@ -53,3 +48,4 @@ app.include_router(tasks.router)
 app.include_router(jobs.router)
 app.include_router(wallet_stats.router)
 app.include_router(heartbeat.router)
+app.include_router(network_stats.router)
