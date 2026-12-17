@@ -19,10 +19,12 @@ WORKDIR /build
 # declared in pyproject.toml (app, alembic) and the README must exist in the
 # build context — copying just pyproject.toml fails with "package directory
 # 'app' does not exist".
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md constraints.lock ./
 COPY app ./app
 COPY alembic ./alembic
-RUN uv pip install --system --no-cache .
+# constraints.lock = exact versions of the image that ran prod from 2026-05-09.
+# Unpinned installs pulled SQLAlchemy/alembic releases that broke migrations (2026-12-17).
+RUN uv pip install --system --no-cache -c constraints.lock .
 
 
 FROM python:3.12-slim AS runtime
