@@ -5,8 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.vylexai.app.data.auth.AuthTokenStore
 import com.vylexai.app.data.net.VylexException
 import com.vylexai.app.data.wallet.WalletRepository
+import com.vylexai.app.data.worker.WorkerStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.math.BigDecimal
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,7 +25,8 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
     private val wallet: WalletRepository,
-    private val tokenStore: AuthTokenStore
+    private val tokenStore: AuthTokenStore,
+    private val workerStore: WorkerStore
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(DashboardUiState(kind = DashboardKind.Loading))
@@ -49,6 +52,13 @@ class DashboardViewModel @Inject constructor(
                 val stats = wallet.stats()
                 bal to stats
             }.onSuccess { (bal, stats) ->
+                // Same totals feed the "Today" tile, so tiles and wallet always agree.
+                workerStore.recordServerTotals(
+                    account = tokenStore.subject(),
+                    tasks = stats.tasksCompleted,
+                    bsai = BigDecimal(stats.bsaiEarned),
+                    today = LocalDate.now().toEpochDay()
+                )
                 _state.value = DashboardUiState(
                     kind = DashboardKind.Live,
                     bsaiEarned = BigDecimal(stats.bsaiEarned),

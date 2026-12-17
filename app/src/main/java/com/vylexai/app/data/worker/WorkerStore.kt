@@ -1,6 +1,8 @@
 package com.vylexai.app.data.worker
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -8,7 +10,9 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.vylexai.app.domain.conditions.PauseReason
+import com.vylexai.app.domain.earnings.DailyTally
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.math.BigDecimal
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -25,8 +29,7 @@ class WorkerStore @Inject constructor(
     val state: Flow<WorkerSnapshot> = context.workerDataStore.data.map {
         WorkerSnapshot(
             enabled = it[KEY_ENABLED] ?: false,
-            tasksCompletedToday = it[KEY_TASKS_TODAY] ?: 0,
-            bsaiEarnedToday = it[KEY_BSAI_TODAY] ?: 0.0,
+            tally = readTally(it),
             lastStartedAt = it[KEY_LAST_STARTED] ?: 0L,
             lastHeartbeatAt = it[KEY_LAST_HEARTBEAT] ?: 0L,
             lastError = it[KEY_LAST_ERROR],
@@ -70,11 +73,12 @@ class WorkerStore @Inject constructor(
         }
     }
 
-    suspend fun recordCompletedTask(rewardBsai: Double, latencyMs: Long) {
+    /**
+     * A server task ran on this phone and its result was submitted. Only the latency is
+     * kept locally; whether it counts (and pays) is the coordinator's call (VYLEX-24).
+     */
+    suspend fun recordTaskRun(latencyMs: Long) {
         context.workerDataStore.edit {
-            it[KEY_TASKS_TODAY] = (it[KEY_TASKS_TODAY] ?: 0) + 1
-            it[KEY_BSAI_TODAY] = (it[KEY_BSAI_TODAY] ?: 0.0) + rewardBsai
-            it[KEY_LAST_HEARTBEAT] = System.currentTimeMillis()
             it[KEY_LAST_LATENCY_MS] = latencyMs.toInt()
             val current = it[KEY_LATENCY_HISTORY]
                 ?.split(',')
@@ -83,6 +87,19 @@ class WorkerStore @Inject constructor(
             val updated = (listOf(latencyMs.toInt()) + current).take(HISTORY_SIZE)
             it[KEY_LATENCY_HISTORY] = updated.joinToString(",")
             it.remove(KEY_LAST_ERROR)
+        }
+    }
+
+    /**
+     * Latest all-time totals from `/user/stats` (accepted tasks, credited BSAI) for
+     * [account], seen on local day [today]. Feeds the "today" figures (VYLEX-24).
+     */
+    suspend fun recordServerTotals(account: String?, tasks: Int, bsai: BigDecimal, today: Long) {
+        context.workerDataStore.edit {
+            writeTally(it, DailyTally.next(readTally(it), account, today, tasks, bsai))
+            // Simulated counters from <= 0.1.13; never shown again.
+            it.remove(LEGACY_TASKS_TODAY)
+            it.remove(LEGACY_BSAI_TODAY)
         }
     }
 
@@ -113,11 +130,38 @@ class WorkerStore @Inject constructor(
         context.workerDataStore.edit { it.remove(KEY_SIGN_IN_NOTIFIED) }
     }
 
+    private fun readTally(p: Preferences): DailyTally? {
+        val day = p[KEY_TALLY_DAY] ?: return null
+        return DailyTally(
+            account = p[KEY_TALLY_ACCOUNT],
+            epochDay = day,
+            baseTasks = p[KEY_TALLY_BASE_TASKS] ?: 0,
+            baseBsai = p[KEY_TALLY_BASE_BSAI]?.toBigDecimalOrNull() ?: BigDecimal.ZERO,
+            lastTasks = p[KEY_TALLY_LAST_TASKS] ?: 0,
+            lastBsai = p[KEY_TALLY_LAST_BSAI]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
+        )
+    }
+
+    private fun writeTally(p: MutablePreferences, t: DailyTally) {
+        if (t.account == null) p.remove(KEY_TALLY_ACCOUNT) else p[KEY_TALLY_ACCOUNT] = t.account
+        p[KEY_TALLY_DAY] = t.epochDay
+        p[KEY_TALLY_BASE_TASKS] = t.baseTasks
+        p[KEY_TALLY_BASE_BSAI] = t.baseBsai.toPlainString()
+        p[KEY_TALLY_LAST_TASKS] = t.lastTasks
+        p[KEY_TALLY_LAST_BSAI] = t.lastBsai.toPlainString()
+    }
+
     private companion object {
         const val HISTORY_SIZE = 20
         val KEY_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("enabled")
-        val KEY_TASKS_TODAY = intPreferencesKey("tasks_today")
-        val KEY_BSAI_TODAY = doublePreferencesKey("bsai_today")
+        val LEGACY_TASKS_TODAY = intPreferencesKey("tasks_today")
+        val LEGACY_BSAI_TODAY = doublePreferencesKey("bsai_today")
+        val KEY_TALLY_ACCOUNT = stringPreferencesKey("tally_account")
+        val KEY_TALLY_DAY = longPreferencesKey("tally_epoch_day")
+        val KEY_TALLY_BASE_TASKS = intPreferencesKey("tally_base_tasks")
+        val KEY_TALLY_BASE_BSAI = stringPreferencesKey("tally_base_bsai")
+        val KEY_TALLY_LAST_TASKS = intPreferencesKey("tally_last_tasks")
+        val KEY_TALLY_LAST_BSAI = stringPreferencesKey("tally_last_bsai")
         val KEY_LAST_STARTED = longPreferencesKey("last_started")
         val KEY_LAST_HEARTBEAT = longPreferencesKey("last_heartbeat")
         val KEY_LAST_ERROR = stringPreferencesKey("last_error")
@@ -131,8 +175,8 @@ class WorkerStore @Inject constructor(
 
 data class WorkerSnapshot(
     val enabled: Boolean,
-    val tasksCompletedToday: Int,
-    val bsaiEarnedToday: Double,
+    /** Server-accepted totals behind the "today" figures; `null` until stats were fetched. */
+    val tally: DailyTally?,
     val lastStartedAt: Long,
     val lastHeartbeatAt: Long,
     val lastError: String?,

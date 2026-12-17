@@ -50,6 +50,7 @@ fun WorkerStatusScreen(onBack: () -> Unit, viewModel: WorkerStatusViewModel = hi
             Spacer(Modifier.height(12.dp))
             WorkerToggleButton(
                 isRunning = state.isRunning,
+                signedIn = state.signedIn,
                 onStart = viewModel::start,
                 onPause = viewModel::pause
             )
@@ -65,7 +66,7 @@ fun WorkerStatusScreen(onBack: () -> Unit, viewModel: WorkerStatusViewModel = hi
             LatencyChart(state.latencyHistoryMs)
             Spacer(Modifier.height(24.dp))
             Text(
-                text = "Every bar represents one real on-device classification. No data leaves the phone.",
+                text = "Each bar is one network task run on this phone. Only the result label is sent back.",
                 style = MaterialTheme.typography.bodySmall,
                 color = VylexPalette.Text500
             )
@@ -119,20 +120,23 @@ private fun BatteryHintCard() {
 }
 
 @Composable
-private fun WorkerToggleButton(
-    isRunning: Boolean,
-    onStart: () -> Unit,
-    onPause: () -> Unit
-) {
+private fun WorkerToggleButton(isRunning: Boolean, signedIn: Boolean, onStart: () -> Unit, onPause: () -> Unit) {
     androidx.compose.material3.Button(
         onClick = { if (isRunning) onPause() else onStart() },
+        enabled = signedIn,
         modifier = Modifier.fillMaxWidth(),
         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
             containerColor = if (isRunning) VylexPalette.Ink500 else VylexPalette.Cyan400,
             contentColor = if (isRunning) VylexPalette.Text100 else VylexPalette.Ink900
         )
     ) {
-        Text(if (isRunning) "Pause worker" else "Start worker")
+        Text(
+            when {
+                !signedIn -> "Sign in to start"
+                isRunning -> "Pause worker"
+                else -> "Start worker"
+            }
+        )
     }
 }
 
@@ -142,12 +146,24 @@ private fun CurrentInferenceCard(state: WorkerUiState) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusChip(
-                    text = if (state.isRunning) "Running" else "Paused",
-                    tone = if (state.isRunning) StatusTone.Active else StatusTone.Idle
+                    text = when {
+                        !state.signedIn -> "Signed out"
+                        state.isRunning -> "Running"
+                        else -> "Paused"
+                    },
+                    tone = when {
+                        !state.signedIn -> StatusTone.Warning
+                        state.isRunning -> StatusTone.Active
+                        else -> StatusTone.Idle
+                    }
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = if (state.isRunning) "Inference active" else "Idle",
+                    text = when {
+                        !state.isRunning -> "Idle"
+                        state.waitingForTasks -> "Waiting for tasks"
+                        else -> "Ready"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = VylexPalette.Text500
                 )
@@ -167,7 +183,12 @@ private fun CurrentInferenceCard(state: WorkerUiState) {
             if (state.isRunning) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Contributing in batches. The counter pauses briefly between batches — that's normal. It keeps running in the background while your phone is charged and online.",
+                    text = if (state.waitingForTasks) {
+                        "The network has no work for your phone right now. It checks again automatically, " +
+                            "less often while the queue stays empty."
+                    } else {
+                        "Runs network tasks in the background while your phone is charging and online."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = VylexPalette.Cyan300
                 )
@@ -213,13 +234,13 @@ private fun LatencyRow(state: WorkerUiState) {
 private fun MetricsRow(state: WorkerUiState) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         MetricTile(
-            label = "Tasks completed",
-            value = state.completedTasks.toString(),
+            label = "Accepted today",
+            value = state.acceptedToday.toString(),
             modifier = Modifier.weight(1f)
         )
         MetricTile(
-            label = "BSAI earned",
-            value = "%.3f".format(state.rewardBsai),
+            label = "BSAI today",
+            value = formatBsaiPrecise(state.bsaiToday),
             accent = VylexPalette.Emerald400,
             modifier = Modifier.weight(1f)
         )

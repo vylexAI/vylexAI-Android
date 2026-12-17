@@ -34,6 +34,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vylexai.app.R
 import com.vylexai.app.data.conditions.labelRes
+import com.vylexai.app.data.worker.WorkerActivity
 import com.vylexai.app.ui.components.GlassCard
 import com.vylexai.app.ui.components.MetricTile
 import com.vylexai.app.ui.components.PrimaryButton
@@ -61,6 +62,7 @@ fun ProviderDashboardScreen(
     val signedOut = dash.kind == DashboardKind.SignedOut
     val active = worker.enabled && !signedOut
     val pauseReason = worker.pauseReason.takeIf { active }
+    val waiting = active && pauseReason == null && worker.activity == WorkerActivity.WAITING_FOR_TASKS
 
     Column(
         modifier = Modifier
@@ -124,6 +126,7 @@ fun ProviderDashboardScreen(
                     text = when {
                         signedOut -> stringResource(R.string.signed_out_headline)
                         pauseReason != null -> stringResource(pauseReason.labelRes)
+                        waiting -> stringResource(R.string.worker_waiting_for_tasks)
                         active -> "Your node is serving the network."
                         else -> "Node paused — flip the switch to start contributing."
                     },
@@ -134,9 +137,10 @@ fun ProviderDashboardScreen(
                     text = when {
                         signedOut -> stringResource(R.string.signed_out_hint)
                         pauseReason != null -> stringResource(R.string.pause_reason_hint)
-                        active && worker.tasksCompletedToday > 0 ->
-                            "Today · ${worker.tasksCompletedToday} tasks · " +
-                                "${"%.3f".format(worker.bsaiEarnedToday)} BSAI"
+                        active && worker.acceptedToday > 0 ->
+                            "Today · ${worker.acceptedToday} tasks accepted · " +
+                                "${formatBsaiPrecise(worker.bsaiToday)} BSAI"
+                        waiting -> stringResource(R.string.worker_waiting_hint)
                         else -> "Tasks run on a charger with a healthy battery and your chosen network."
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -151,7 +155,7 @@ fun ProviderDashboardScreen(
         }
 
         if (!signedOut) {
-            MetricTiles(dash = dash, todayTasks = worker.tasksCompletedToday)
+            MetricTiles(dash = dash, todayTasks = worker.acceptedToday)
         }
 
         Spacer(Modifier.height(24.dp))
@@ -191,7 +195,7 @@ private fun MetricTiles(dash: DashboardUiState, todayTasks: Int) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         MetricTile(
             label = "BSAI earned",
-            value = formatBsaiAmount(dash.bsaiEarned),
+            value = formatBsaiPrecise(dash.bsaiEarned),
             accent = VylexPalette.Emerald400,
             modifier = Modifier.weight(1f)
         )

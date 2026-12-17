@@ -36,7 +36,6 @@ import com.vylexai.app.ui.components.VylexBackdrop
 import com.vylexai.app.ui.components.VylexTopBar
 import com.vylexai.app.ui.theme.VylexPalette
 import com.vylexai.app.ui.theme.VylexTheme
-import java.math.BigDecimal
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,9 +68,9 @@ fun WalletScreen(
                     GhostButton(text = "History", onClick = {}, modifier = Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(28.dp))
-                SectionTitle(text = "Activity")
+                SectionTitle(text = "Totals")
                 Spacer(Modifier.height(10.dp))
-                ActivityList()
+                Totals(state)
                 Spacer(Modifier.height(40.dp))
             }
         }
@@ -94,7 +93,7 @@ private fun BalanceHero(state: WalletUiState) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = if (state.kind == WalletKind.SignedOut) "—" else formatBsai(state.balanceBsai),
+                text = if (state.kind == WalletKind.SignedOut) "—" else formatBsaiPrecise(state.balanceBsai),
                 style = MaterialTheme.typography.displayLarge,
                 color = VylexPalette.Ink900
             )
@@ -113,13 +112,13 @@ private fun BalanceHero(state: WalletUiState) {
     }
 }
 
+/** Real ledger totals from `/wallet/balance` — no sample entries (VYLEX-24). */
 @Composable
-private fun ActivityList() {
+private fun Totals(state: WalletUiState) {
+    val live = state.kind == WalletKind.Live
     listOf(
-        Triple("Network reward", "+0.018 BSAI", true),
-        Triple("Network reward", "+0.023 BSAI", true),
-        Triple("Task submitted", "-0.41 BSAI", false),
-        Triple("Network reward", "+0.019 BSAI", true)
+        Triple("Earned from accepted tasks", state.totalCredited, true),
+        Triple("Spent on jobs", state.totalDebited, false)
     ).forEach { (label, amount, incoming) ->
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -129,20 +128,14 @@ private fun ActivityList() {
                     tint = if (incoming) VylexPalette.Emerald400 else VylexPalette.Cyan300
                 )
                 Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = VylexPalette.Text100
-                    )
-                    Text(
-                        "Today · confirmed",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = VylexPalette.Text500
-                    )
-                }
                 Text(
-                    amount,
+                    label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = VylexPalette.Text100,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    if (live) "${formatBsaiPrecise(amount)} BSAI" else "—",
                     style = MaterialTheme.typography.titleMedium,
                     color = if (incoming) VylexPalette.Emerald400 else VylexPalette.Text100
                 )
@@ -151,12 +144,6 @@ private fun ActivityList() {
         Spacer(Modifier.height(8.dp))
     }
 }
-
-private fun formatBsai(amount: BigDecimal): String {
-    val rounded = amount.setScale(2, java.math.RoundingMode.HALF_UP)
-    return rounded.toPlainString()
-}
-
 
 @Preview
 @Composable

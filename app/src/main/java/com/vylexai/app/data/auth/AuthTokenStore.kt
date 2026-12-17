@@ -70,6 +70,9 @@ class AuthTokenStore @Inject constructor(
 
     fun isAuthenticated(): Boolean = !get().isNullOrBlank()
 
+    /** The account (`sub` claim) of the stored token, or `null` when signed out. */
+    fun subject(): String? = JwtClaims.subject(get())
+
     private companion object {
         const val PREF_FILE = "vylex_auth"
         const val KEY_TOKEN = "jwt"

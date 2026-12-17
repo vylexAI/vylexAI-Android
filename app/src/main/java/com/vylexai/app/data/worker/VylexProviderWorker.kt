@@ -25,16 +25,20 @@ import com.vylexai.app.data.integrity.PlayIntegrityTokenProvider
 import com.vylexai.app.data.net.VylexException
 import com.vylexai.app.data.net.dto.TaskResponse
 import com.vylexai.app.data.tasks.TaskRepository
+import com.vylexai.app.data.wallet.WalletRepository
 import com.vylexai.app.domain.conditions.DeviceConditions
 import com.vylexai.app.domain.conditions.PauseReason
 import com.vylexai.app.domain.inference.InferenceEngine
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.IOException
+import java.math.BigDecimal
+import java.time.LocalDate
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
@@ -45,6 +49,8 @@ import kotlinx.serialization.SerializationException
  *
  *  • No task, no inference (VYLEX-25): an empty `/tasks/next` means "Waiting for tasks";
  *    the next poll backs off 30 s → 5 min ([PollPacer]). Heartbeats at most every 60 s.
+ *  • No local earnings (VYLEX-24): the "accepted today" figure comes from the
+ *    coordinator's `/user/stats` totals, never from a local counter.
  *  • Signed out, no loop (VYLEX-23): a missing or rejected token stops the loop and posts
  *    one notification; there is no local-only mode any more.
  *  • One loop (VYLEX-33): only the one-shot chain runs the loop, the periodic job is a
@@ -71,10 +77,18 @@ class VylexProviderWorker @AssistedInject constructor(
     private val controller: WorkerController,
     private val signInNotifier: SignInNotifier,
     private val guard: WorkerLoopGuard,
-    private val pacer: PollPacer
+    private val pacer: PollPacer,
+    private val wallet: WalletRepository
 ) : CoroutineWorker(appContext, params) {
 
     private var shownActivity: WorkerActivity? = null
+
+    /** Server-accepted tasks today (account-wide), as shown in the notification. */
+    private var acceptedToday = 0
+
+    /** A result was submitted (or the batch just started) since the last `/user/stats`. */
+    private var statsStale = true
+    private var lastStatsAt = 0L
 
     override suspend fun getForegroundInfo(): ForegroundInfo =
         buildForegroundInfo(WorkerActivity.STARTING, null)
@@ -93,6 +107,7 @@ class VylexProviderWorker @AssistedInject constructor(
     }
 
     private suspend fun runInForeground(): Result = coroutineScope {
+        acceptedToday = store.state.firstOrNull()?.tally?.todayTasks(today()) ?: 0
         // A new batch inside a back-off keeps saying "Waiting for tasks", not "Starting".
         showActivity(
             if (pacer.nextPollAtMs > now()) WorkerActivity.WAITING_FOR_TASKS else WorkerActivity.STARTING
@@ -135,11 +150,14 @@ class VylexProviderWorker @AssistedInject constructor(
             val task = pollForTask(deviceId)
             if (task == null) {
                 showActivity(WorkerActivity.WAITING_FOR_TASKS)
+                // Queue drained (or batch start): pick up what the coordinator accepted.
+                refreshAcceptedIfStale(throttle = false)
             } else {
                 showActivity(WorkerActivity.WORKING)
                 // A task we can't run backs off like an empty queue, so this phone doesn't
                 // keep claiming work it will never submit.
                 if (runTask(deviceId, task)) pacer.onTask(now()) else pacer.onEmpty(now())
+                refreshAcceptedIfStale(throttle = true)
             }
         }
         // Queue the next batch, unless the user switched off in the meantime.
@@ -198,8 +216,40 @@ class VylexProviderWorker @AssistedInject constructor(
         } catch (_: VylexException) {
             return true // rejected (e.g. 409 task_not_assigned) or unreachable: nothing to count
         }
-        store.recordCompletedTask(REWARD_PER_TASK, result.latencyMs)
+        // Submitted, not earned: only the coordinator decides what is accepted and paid.
+        store.recordTaskRun(result.latencyMs)
+        statsStale = true
         return true
+    }
+
+    /**
+     * Refreshes the account's accepted totals from `/user/stats` after results were
+     * submitted (at most every 30 s while tasks flow) and updates the notification.
+     */
+    private suspend fun refreshAcceptedIfStale(throttle: Boolean) {
+        val at = now()
+        if (!statsStale || (throttle && at - lastStatsAt < STATS_MIN_INTERVAL_MS)) return
+        val stats = try {
+            wallet.stats()
+        } catch (e: VylexException.AuthExpired) {
+            throw e
+        } catch (_: IOException) {
+            return // try again after the next poll
+        }
+        lastStatsAt = at
+        statsStale = false
+        val day = today()
+        store.recordServerTotals(
+            account = tokens.subject(),
+            tasks = stats.tasksCompleted,
+            bsai = stats.bsaiEarned.toBigDecimalOrNull() ?: BigDecimal.ZERO,
+            today = day
+        )
+        val accepted = store.state.firstOrNull()?.tally?.todayTasks(day) ?: 0
+        if (accepted != acceptedToday) {
+            acceptedToday = accepted
+            setForeground(buildForegroundInfo(shownActivity, null))
+        }
     }
 
     private suspend fun sendHeartbeatIfDue(deviceId: String, live: DeviceConditions) {
@@ -280,13 +330,16 @@ class VylexProviderWorker @AssistedInject constructor(
 
     private fun buildForegroundInfo(activity: WorkerActivity?, paused: PauseReason?): ForegroundInfo {
         ensureChannel()
+        val res = applicationContext
         val text = when {
-            paused != null -> applicationContext.getString(paused.labelRes)
-            activity == WorkerActivity.WAITING_FOR_TASKS ->
-                applicationContext.getString(R.string.worker_waiting_for_tasks)
-            activity == WorkerActivity.WORKING ->
-                applicationContext.getString(R.string.worker_working)
-            else -> applicationContext.getString(R.string.worker_starting)
+            paused != null -> res.getString(paused.labelRes)
+            activity == WorkerActivity.WAITING_FOR_TASKS && acceptedToday > 0 ->
+                res.getString(R.string.worker_waiting_accepted_today, acceptedToday)
+            activity == WorkerActivity.WAITING_FOR_TASKS -> res.getString(R.string.worker_waiting_for_tasks)
+            activity == WorkerActivity.WORKING && acceptedToday > 0 ->
+                res.getString(R.string.worker_working_accepted_today, acceptedToday)
+            activity == WorkerActivity.WORKING -> res.getString(R.string.worker_working)
+            else -> res.getString(R.string.worker_starting)
         }
         val title = applicationContext.getString(
             if (paused != null) R.string.worker_notification_title_paused else R.string.worker_notification_title
@@ -321,6 +374,8 @@ class VylexProviderWorker @AssistedInject constructor(
 
     private fun now(): Long = SystemClock.elapsedRealtime()
 
+    private fun today(): Long = LocalDate.now().toEpochDay()
+
     companion object {
         const val WORK_NAME = "vylex_provider_worker"
         const val CHANNEL_ID = "vylex_worker"
@@ -336,7 +391,7 @@ class VylexProviderWorker @AssistedInject constructor(
 
         /** How long a new loop waits for a cancelled / replaced one to wind down. */
         private const val GUARD_WAIT_MS = 30_000L
-        private const val REWARD_PER_TASK = 0.002
+        private const val STATS_MIN_INTERVAL_MS = 30_000L
         private const val FOREGROUND_SERVICE_TYPE_DATA_SYNC = 1
         private const val LOCAL_REF_PREFIX = "local:"
     }
