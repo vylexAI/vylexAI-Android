@@ -34,13 +34,19 @@ async def next_task(
         select(Device).where(Device.user_id == user.id, Device.device_id == device_id)
     )
     if device is None:
-        raise HTTPException(status_code=404, detail="device_not_registered")
+        # Lazy auto-register on first /tasks/next call so the worker can bootstrap
+        # without a separate /device/profile round-trip. Mirrors /worker/heartbeat.
+        device = Device(user_id=user.id, device_id=device_id)
+        db.add(device)
+        await db.flush()
 
     # Atomically claim the oldest pending task via SKIP LOCKED-style UPDATE ... RETURNING.
     pending_id = await db.scalar(
         select(Task.id).where(Task.state == TaskState.PENDING).order_by(Task.created_at).limit(1)
     )
     if pending_id is None:
+        # Persist the auto-register even if there's no pending task to claim.
+        await db.commit()
         return None
 
     await db.execute(
