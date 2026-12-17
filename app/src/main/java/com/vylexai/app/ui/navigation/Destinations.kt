@@ -16,6 +16,9 @@ object Routes {
 
     /** Auth screen opened in sign-in mode: expired session, Settings row, notification. */
     const val SignIn = "auth?$AUTH_MODE_ARG=$AUTH_MODE_LOGIN"
+
+    /** Auth screen on first run: new users create an account (VYLEX-29). */
+    const val Register = "auth?$AUTH_MODE_ARG=$AUTH_MODE_REGISTER"
 }
 
 const val AUTH_MODE_ARG = "mode"

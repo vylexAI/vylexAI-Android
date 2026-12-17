@@ -23,7 +23,7 @@ sealed interface AuthEvent {
 }
 
 data class AuthUiState(
-    val mode: AuthMode = AuthMode.Login,
+    val mode: AuthMode = AuthMode.Register,
     val email: String = "",
     val password: String = "",
     val submitting: Boolean = false,
@@ -109,11 +109,14 @@ class AuthViewModel @Inject constructor(
         if (this == AuthMode.Login) AuthMode.Register else AuthMode.Login
 }
 
-/** Nav argument → starting mode. Sign-in links pass "login"; anything else keeps the default. */
+/**
+ * Nav argument → starting mode. Sign-in links (expired session, Settings, notification)
+ * pass "login"; a first run defaults to Register, since new users have no account yet.
+ */
 internal fun initialMode(arg: String?): AuthMode = when (arg) {
     AUTH_MODE_LOGIN -> AuthMode.Login
     AUTH_MODE_REGISTER -> AuthMode.Register
-    else -> AuthMode.Login
+    else -> AuthMode.Register
 }
 
 private val EMAIL_RE = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")

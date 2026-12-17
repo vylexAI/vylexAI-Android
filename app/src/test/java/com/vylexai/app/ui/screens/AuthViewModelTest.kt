@@ -47,20 +47,27 @@ class AuthViewModelTest {
         assertTrue(vm.state.value.canSubmit)
     }
 
-    @Test fun `mode toggle flips login -- register`() {
+    @Test fun `mode toggle flips register -- login`() {
         every { repo.isAuthenticated() } returns false
         val vm = AuthViewModel(repo, SavedStateHandle())
-        assertEquals(AuthMode.Login, vm.state.value.mode)
-        vm.onModeToggle()
         assertEquals(AuthMode.Register, vm.state.value.mode)
         vm.onModeToggle()
         assertEquals(AuthMode.Login, vm.state.value.mode)
+        vm.onModeToggle()
+        assertEquals(AuthMode.Register, vm.state.value.mode)
+    }
+
+    @Test fun `first run opens on Register, sign-in links open on Login`() {
+        every { repo.isAuthenticated() } returns false
+        assertEquals(AuthMode.Register, AuthViewModel(repo, SavedStateHandle()).state.value.mode)
+        assertEquals(AuthMode.Register, AuthViewModel(repo, mode("register")).state.value.mode)
+        assertEquals(AuthMode.Login, AuthViewModel(repo, mode("login")).state.value.mode)
     }
 
     @Test fun `successful login emits Authenticated event`() = runTest(dispatcher) {
         every { repo.isAuthenticated() } returns false
         coEvery { repo.login(any(), any()) } just Runs
-        val vm = AuthViewModel(repo, SavedStateHandle())
+        val vm = AuthViewModel(repo, mode("login"))
         vm.onEmailChange("me@vylexai.com")
         vm.onPasswordChange("password12345")
 
@@ -77,7 +84,6 @@ class AuthViewModelTest {
         every { repo.isAuthenticated() } returns false
         coEvery { repo.register(any(), any()) } throws VylexException.BadRequest("email_taken")
         val vm = AuthViewModel(repo, SavedStateHandle())
-        vm.onModeToggle()
         vm.onEmailChange("me@vylexai.com")
         vm.onPasswordChange("password12345")
         vm.submit()
@@ -90,7 +96,7 @@ class AuthViewModelTest {
     @Test fun `network unavailable maps to friendly message`() = runTest(dispatcher) {
         every { repo.isAuthenticated() } returns false
         coEvery { repo.login(any(), any()) } throws VylexException.Unavailable()
-        val vm = AuthViewModel(repo, SavedStateHandle())
+        val vm = AuthViewModel(repo, mode("login"))
         vm.onEmailChange("me@vylexai.com")
         vm.onPasswordChange("password12345")
         vm.submit()
@@ -98,4 +104,6 @@ class AuthViewModelTest {
 
         assertTrue(vm.state.value.error!!.contains("network"))
     }
+
+    private fun mode(value: String) = SavedStateHandle(mapOf("mode" to value))
 }

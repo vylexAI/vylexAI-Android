@@ -17,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +38,6 @@ import com.vylexai.app.ui.theme.VylexTheme
 @Composable
 fun AuthScreen(
     onAuthenticated: () -> Unit,
-    onSkipDemo: () -> Unit,
     viewModel: AuthViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -132,18 +130,8 @@ fun AuthScreen(
             },
             onClick = viewModel::onModeToggle
         )
-
-        Spacer(Modifier.height(24.dp))
-        TextButton(
-            onClick = onSkipDemo,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = "Continue as demo — no data leaves the phone",
-                style = MaterialTheme.typography.labelMedium,
-                color = VylexPalette.Text500
-            )
-        }
+        // No "Continue as demo": it looked like contributing but never reached the
+        // coordinator (VYLEX-29).
     }
 }
 
