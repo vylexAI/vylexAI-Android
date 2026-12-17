@@ -9,8 +9,14 @@
     <string name="worker_waiting_for_tasks">Waiting for tasks</string>
     <string name="worker_working">Working on a network task</string>
     <string name="worker_waiting_hint">The network has no work for your phone right now. It checks again automatically.</string>
-    <string name="worker_waiting_accepted_today">Waiting for tasks · %1$d accepted today</string>
-    <string name="worker_working_accepted_today">Working · %1$d accepted today</string>
+    <plurals name="worker_waiting_accepted_today">
+        <item quantity="one">Waiting for tasks · %1$d accepted today</item>
+        <item quantity="other">Waiting for tasks · %1$d accepted today</item>
+    </plurals>
+    <plurals name="worker_working_accepted_today">
+        <item quantity="one">Working · %1$d accepted today</item>
+        <item quantity="other">Working · %1$d accepted today</item>
+    </plurals>
 
     <!-- Signed out / expired sign-in (VYLEX-23) -->
     <string name="signed_out_headline">Signed out — sign in to keep contributing</string>

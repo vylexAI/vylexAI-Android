@@ -13,6 +13,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -37,6 +39,18 @@ class DashboardViewModel @Inject constructor(
             tokenStore.signedIn.collect { signedIn ->
                 if (signedIn) refresh() else _state.value = SIGNED_OUT
             }
+        }
+        // The worker fetched newer accepted totals (it feeds the Today tile): refresh the
+        // other tiles too, so the dashboard never shows two different server snapshots.
+        viewModelScope.launch {
+            workerStore.state
+                .map { it.tally?.lastTasks }
+                .distinctUntilChanged()
+                .collect { serverTasks ->
+                    val shown = _state.value
+                    val stale = shown.kind == DashboardKind.Live && serverTasks != shown.tasksCompleted
+                    if (serverTasks != null && stale) refresh()
+                }
         }
     }
 

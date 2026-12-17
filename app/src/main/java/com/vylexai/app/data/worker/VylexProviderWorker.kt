@@ -328,21 +328,30 @@ class VylexProviderWorker @AssistedInject constructor(
         setForeground(buildForegroundInfo(activity, null))
     }
 
-    private fun buildForegroundInfo(activity: WorkerActivity?, paused: PauseReason?): ForegroundInfo {
+    private fun buildForegroundInfo(
+        activity: WorkerActivity?,
+        paused: PauseReason?
+    ): ForegroundInfo {
         ensureChannel()
         val res = applicationContext
+        val n = acceptedToday
         val text = when {
             paused != null -> res.getString(paused.labelRes)
-            activity == WorkerActivity.WAITING_FOR_TASKS && acceptedToday > 0 ->
-                res.getString(R.string.worker_waiting_accepted_today, acceptedToday)
-            activity == WorkerActivity.WAITING_FOR_TASKS -> res.getString(R.string.worker_waiting_for_tasks)
-            activity == WorkerActivity.WORKING && acceptedToday > 0 ->
-                res.getString(R.string.worker_working_accepted_today, acceptedToday)
+            activity == WorkerActivity.WAITING_FOR_TASKS && n > 0 ->
+                res.resources.getQuantityString(R.plurals.worker_waiting_accepted_today, n, n)
+            activity == WorkerActivity.WAITING_FOR_TASKS ->
+                res.getString(R.string.worker_waiting_for_tasks)
+            activity == WorkerActivity.WORKING && n > 0 ->
+                res.resources.getQuantityString(R.plurals.worker_working_accepted_today, n, n)
             activity == WorkerActivity.WORKING -> res.getString(R.string.worker_working)
             else -> res.getString(R.string.worker_starting)
         }
-        val title = applicationContext.getString(
-            if (paused != null) R.string.worker_notification_title_paused else R.string.worker_notification_title
+        val title = res.getString(
+            if (paused != null) {
+                R.string.worker_notification_title_paused
+            } else {
+                R.string.worker_notification_title
+            }
         )
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
