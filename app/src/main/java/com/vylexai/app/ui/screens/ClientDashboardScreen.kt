@@ -95,10 +95,10 @@ fun ClientDashboardScreen(
                 modifier = Modifier.weight(1f)
             )
         }
-        if (dash.kind == DashboardKind.Demo) {
+        if (dash.kind == DashboardKind.SignedOut) {
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "Demo figures — sign in to run real jobs.",
+                text = "Signed out — sign in to run real jobs.",
                 style = MaterialTheme.typography.labelSmall,
                 color = VylexPalette.Text500
             )

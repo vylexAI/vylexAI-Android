@@ -40,7 +40,11 @@ import java.math.BigDecimal
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WalletScreen(onBack: () -> Unit, viewModel: WalletViewModel = hiltViewModel()) {
+fun WalletScreen(
+    onBack: () -> Unit,
+    onSignIn: () -> Unit,
+    viewModel: WalletViewModel = hiltViewModel()
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     Column(modifier = Modifier.fillMaxSize()) {
         VylexTopBar(title = "Wallet", onBack = onBack)
@@ -55,6 +59,10 @@ fun WalletScreen(onBack: () -> Unit, viewModel: WalletViewModel = hiltViewModel(
                     .padding(horizontal = 20.dp, vertical = 16.dp)
             ) {
                 BalanceHero(state)
+                if (state.kind == WalletKind.SignedOut) {
+                    Spacer(Modifier.height(16.dp))
+                    PrimaryButton(text = "Sign in", onClick = onSignIn)
+                }
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrimaryButton(text = "Claim", onClick = {}, modifier = Modifier.weight(1f))
@@ -64,8 +72,6 @@ fun WalletScreen(onBack: () -> Unit, viewModel: WalletViewModel = hiltViewModel(
                 SectionTitle(text = "Activity")
                 Spacer(Modifier.height(10.dp))
                 ActivityList()
-                Spacer(Modifier.height(8.dp))
-                DemoFootnote(state.kind)
                 Spacer(Modifier.height(40.dp))
             }
         }
@@ -88,7 +94,7 @@ private fun BalanceHero(state: WalletUiState) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = formatBsai(state.balanceBsai),
+                text = if (state.kind == WalletKind.SignedOut) "—" else formatBsai(state.balanceBsai),
                 style = MaterialTheme.typography.displayLarge,
                 color = VylexPalette.Ink900
             )
@@ -98,7 +104,7 @@ private fun BalanceHero(state: WalletUiState) {
                     WalletKind.Live -> "Non-transferable reward points · technical preview"
                     WalletKind.Loading -> "Refreshing…"
                     WalletKind.Error -> state.message ?: "Couldn't reach the network"
-                    WalletKind.Demo -> "Technical preview · simulated balance"
+                    WalletKind.SignedOut -> "Signed out — sign in to see your balance"
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = VylexPalette.Ink900.copy(alpha = 0.6f)
@@ -144,16 +150,6 @@ private fun ActivityList() {
         }
         Spacer(Modifier.height(8.dp))
     }
-}
-
-@Composable
-private fun DemoFootnote(kind: WalletKind) {
-    if (kind != WalletKind.Demo) return
-    Text(
-        text = "Numbers shown while you're logged out come from a demo snapshot — log in to see your real balance.",
-        style = MaterialTheme.typography.labelSmall,
-        color = VylexPalette.Text500
-    )
 }
 
 private fun formatBsai(amount: BigDecimal): String {

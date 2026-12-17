@@ -36,6 +36,7 @@ import com.vylexai.app.R
 import com.vylexai.app.data.conditions.labelRes
 import com.vylexai.app.ui.components.GlassCard
 import com.vylexai.app.ui.components.MetricTile
+import com.vylexai.app.ui.components.PrimaryButton
 import com.vylexai.app.ui.components.SectionTitle
 import com.vylexai.app.ui.components.StatusChip
 import com.vylexai.app.ui.components.StatusTone
@@ -49,13 +50,17 @@ fun ProviderDashboardScreen(
     onOpenWallet: () -> Unit,
     onOpenDevice: () -> Unit,
     onOpenSettings: () -> Unit,
+    onSignIn: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
     workerViewModel: ProviderWorkerViewModel = hiltViewModel()
 ) {
     val worker by workerViewModel.state.collectAsStateWithLifecycle()
-    val active = worker.enabled
-    val pauseReason = worker.pauseReason.takeIf { active }
     val dash by viewModel.state.collectAsStateWithLifecycle()
+    // Signed out (token expired or never signed in): the loop is stopped, so never show
+    // "Active" or any figures (VYLEX-23).
+    val signedOut = dash.kind == DashboardKind.SignedOut
+    val active = worker.enabled && !signedOut
+    val pauseReason = worker.pauseReason.takeIf { active }
 
     Column(
         modifier = Modifier
@@ -90,8 +95,13 @@ fun ProviderDashboardScreen(
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatusChip(
-                        text = if (active && pauseReason == null) "Active" else "Paused",
+                        text = when {
+                            signedOut -> "Signed out"
+                            active && pauseReason == null -> "Active"
+                            else -> "Paused"
+                        },
                         tone = when {
+                            signedOut -> StatusTone.Warning
                             !active -> StatusTone.Idle
                             pauseReason != null -> StatusTone.Warning
                             else -> StatusTone.Active
@@ -101,6 +111,7 @@ fun ProviderDashboardScreen(
                     Switch(
                         checked = active,
                         onCheckedChange = workerViewModel::setActive,
+                        enabled = !signedOut,
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = VylexPalette.Cyan400,
                             checkedThumbColor = VylexPalette.Ink900,
@@ -111,6 +122,7 @@ fun ProviderDashboardScreen(
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = when {
+                        signedOut -> stringResource(R.string.signed_out_headline)
                         pauseReason != null -> stringResource(pauseReason.labelRes)
                         active -> "Your node is serving the network."
                         else -> "Node paused — flip the switch to start contributing."
@@ -120,6 +132,7 @@ fun ProviderDashboardScreen(
                 )
                 Text(
                     text = when {
+                        signedOut -> stringResource(R.string.signed_out_hint)
                         pauseReason != null -> stringResource(R.string.pause_reason_hint)
                         active && worker.tasksCompletedToday > 0 ->
                             "Today · ${worker.tasksCompletedToday} tasks · " +
@@ -130,46 +143,15 @@ fun ProviderDashboardScreen(
                     color = VylexPalette.Text500,
                     modifier = Modifier.padding(top = 4.dp)
                 )
+                if (signedOut) {
+                    Spacer(Modifier.height(16.dp))
+                    PrimaryButton(text = "Sign in", onClick = onSignIn)
+                }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetricTile(
-                label = "BSAI earned (30d)",
-                value = formatBsaiAmount(dash.bsaiEarned),
-                accent = VylexPalette.Emerald400,
-                modifier = Modifier.weight(1f)
-            )
-            MetricTile(
-                label = "Tasks completed",
-                value = formatInt(dash.tasksCompleted),
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetricTile(
-                label = "Contribution score",
-                value = dash.contributionScore.toString(),
-                trailing = "/ 100",
-                modifier = Modifier.weight(1f)
-            )
-            MetricTile(
-                label = "Today",
-                value = worker.tasksCompletedToday.toString(),
-                trailing = "tasks",
-                accent = VylexPalette.Cyan300,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        if (dash.kind == DashboardKind.Demo) {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "Demo figures — sign in to see your real contribution.",
-                style = MaterialTheme.typography.labelSmall,
-                color = VylexPalette.Text500
-            )
+        if (!signedOut) {
+            MetricTiles(dash = dash, todayTasks = worker.tasksCompletedToday)
         }
 
         Spacer(Modifier.height(24.dp))
@@ -200,6 +182,40 @@ fun ProviderDashboardScreen(
         }
 
         Spacer(Modifier.height(40.dp))
+    }
+}
+
+@Composable
+private fun MetricTiles(dash: DashboardUiState, todayTasks: Int) {
+    Spacer(Modifier.height(16.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MetricTile(
+            label = "BSAI earned",
+            value = formatBsaiAmount(dash.bsaiEarned),
+            accent = VylexPalette.Emerald400,
+            modifier = Modifier.weight(1f)
+        )
+        MetricTile(
+            label = "Tasks accepted",
+            value = formatInt(dash.tasksCompleted),
+            modifier = Modifier.weight(1f)
+        )
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MetricTile(
+            label = "Contribution score",
+            value = dash.contributionScore.toString(),
+            trailing = "/ 100",
+            modifier = Modifier.weight(1f)
+        )
+        MetricTile(
+            label = "Today",
+            value = todayTasks.toString(),
+            trailing = "tasks",
+            accent = VylexPalette.Cyan300,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
@@ -265,7 +281,7 @@ private fun QuickLink(
 private fun ProviderPreview() {
     VylexTheme {
         VylexBackdrop {
-            ProviderDashboardScreen({}, {}, {}, {})
+            ProviderDashboardScreen({}, {}, {}, {}, {})
         }
     }
 }

@@ -46,8 +46,13 @@ import com.vylexai.app.ui.theme.VylexTheme
 import kotlin.math.roundToInt
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onSignIn: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
     val operating by viewModel.operating.collectAsStateWithLifecycle()
+    val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
     Column(modifier = Modifier.fillMaxSize()) {
         VylexTopBar(title = "Settings", onBack = onBack)
         Column(
@@ -127,6 +132,9 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 val uriHandler = LocalUriHandler.current
                 Column {
+                    if (!signedIn) {
+                        LinkRow("Sign in", VylexPalette.Cyan300, onClick = onSignIn)
+                    }
                     LinkRow("Privacy policy", VylexPalette.Text100) {
                         uriHandler.openUri("https://vylexai.com/privacy")
                     }
@@ -318,5 +326,5 @@ private fun SliderRow(
 @Preview
 @Composable
 private fun SettingsPreview() {
-    VylexTheme { VylexBackdrop { SettingsScreen(onBack = {}) } }
+    VylexTheme { VylexBackdrop { SettingsScreen(onBack = {}, onSignIn = {}) } }
 }

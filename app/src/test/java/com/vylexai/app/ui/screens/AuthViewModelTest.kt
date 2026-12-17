@@ -1,5 +1,6 @@
 package com.vylexai.app.ui.screens
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.vylexai.app.data.auth.AuthRepository
 import com.vylexai.app.data.net.VylexException
@@ -36,7 +37,7 @@ class AuthViewModelTest {
 
     @Test fun `canSubmit requires valid email and 8+ char password`() {
         every { repo.isAuthenticated() } returns false
-        val vm = AuthViewModel(repo)
+        val vm = AuthViewModel(repo, SavedStateHandle())
         assertFalse(vm.state.value.canSubmit)
         vm.onEmailChange("me@vylexai.com")
         assertFalse(vm.state.value.canSubmit)
@@ -48,7 +49,7 @@ class AuthViewModelTest {
 
     @Test fun `mode toggle flips login -- register`() {
         every { repo.isAuthenticated() } returns false
-        val vm = AuthViewModel(repo)
+        val vm = AuthViewModel(repo, SavedStateHandle())
         assertEquals(AuthMode.Login, vm.state.value.mode)
         vm.onModeToggle()
         assertEquals(AuthMode.Register, vm.state.value.mode)
@@ -59,7 +60,7 @@ class AuthViewModelTest {
     @Test fun `successful login emits Authenticated event`() = runTest(dispatcher) {
         every { repo.isAuthenticated() } returns false
         coEvery { repo.login(any(), any()) } just Runs
-        val vm = AuthViewModel(repo)
+        val vm = AuthViewModel(repo, SavedStateHandle())
         vm.onEmailChange("me@vylexai.com")
         vm.onPasswordChange("password12345")
 
@@ -75,7 +76,7 @@ class AuthViewModelTest {
     @Test fun `register failure surfaces typed error message`() = runTest(dispatcher) {
         every { repo.isAuthenticated() } returns false
         coEvery { repo.register(any(), any()) } throws VylexException.BadRequest("email_taken")
-        val vm = AuthViewModel(repo)
+        val vm = AuthViewModel(repo, SavedStateHandle())
         vm.onModeToggle()
         vm.onEmailChange("me@vylexai.com")
         vm.onPasswordChange("password12345")
@@ -89,7 +90,7 @@ class AuthViewModelTest {
     @Test fun `network unavailable maps to friendly message`() = runTest(dispatcher) {
         every { repo.isAuthenticated() } returns false
         coEvery { repo.login(any(), any()) } throws VylexException.Unavailable()
-        val vm = AuthViewModel(repo)
+        val vm = AuthViewModel(repo, SavedStateHandle())
         vm.onEmailChange("me@vylexai.com")
         vm.onPasswordChange("password12345")
         vm.submit()

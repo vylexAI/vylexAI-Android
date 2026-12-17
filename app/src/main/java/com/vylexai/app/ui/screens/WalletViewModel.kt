@@ -15,12 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Drives the Wallet screen.
- *
- * On a fresh install there is no JWT yet, so we can't call the coordinator.
- * In that state we surface a transparent "demo" snapshot so the UI stays
- * beautiful and investors see reasonable numbers. The moment login lands
- * (SMI-112), the same view model flips to live balances with no UI change.
+ * Drives the Wallet screen. Live balances from the coordinator only; signed out shows a
+ * signed-out state instead of a simulated balance (VYLEX-23).
  */
 @HiltViewModel
 class WalletViewModel @Inject constructor(
@@ -32,12 +28,16 @@ class WalletViewModel @Inject constructor(
     val state: StateFlow<WalletUiState> = _state.asStateFlow()
 
     init {
-        refresh()
+        viewModelScope.launch {
+            tokenStore.signedIn.collect { signedIn ->
+                if (signedIn) refresh() else _state.value = SIGNED_OUT
+            }
+        }
     }
 
     fun refresh() {
         if (!tokenStore.isAuthenticated()) {
-            _state.value = DEMO_STATE
+            _state.value = SIGNED_OUT
             return
         }
         _state.update { it.copy(kind = WalletKind.Loading) }
@@ -53,7 +53,7 @@ class WalletViewModel @Inject constructor(
                 }
                 .onFailure { t ->
                     _state.value = when (t) {
-                        is VylexException.AuthExpired -> DEMO_STATE
+                        is VylexException.AuthExpired -> SIGNED_OUT
                         else -> WalletUiState(kind = WalletKind.Error, message = t.message)
                     }
                 }
@@ -61,16 +61,11 @@ class WalletViewModel @Inject constructor(
     }
 
     private companion object {
-        val DEMO_STATE = WalletUiState(
-            kind = WalletKind.Demo,
-            balanceBsai = BigDecimal("24.38"),
-            totalCredited = BigDecimal("28.90"),
-            totalDebited = BigDecimal("4.52")
-        )
+        val SIGNED_OUT = WalletUiState(kind = WalletKind.SignedOut)
     }
 }
 
-enum class WalletKind { Loading, Live, Demo, Error }
+enum class WalletKind { Loading, Live, SignedOut, Error }
 
 data class WalletUiState(
     val kind: WalletKind,

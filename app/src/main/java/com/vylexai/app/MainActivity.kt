@@ -27,8 +27,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         maybeRequestNotificationPermission()
+        // Opened from the "signed out" notification (VYLEX-23). Only on a fresh start, so a
+        // rotation doesn't push the sign-in screen a second time.
+        val openSignIn = savedInstanceState == null && intent?.action == ACTION_SIGN_IN
         setContent {
-            Root()
+            Root(openSignIn)
         }
     }
 
@@ -40,13 +43,17 @@ class MainActivity : ComponentActivity() {
         ) == PackageManager.PERMISSION_GRANTED
         if (!granted) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+
+    companion object {
+        const val ACTION_SIGN_IN = "com.vylexai.app.action.SIGN_IN"
+    }
 }
 
 @Composable
-private fun Root() {
+private fun Root(openSignIn: Boolean) {
     VylexTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
-            VylexApp()
+            VylexApp(openSignIn = openSignIn)
         }
     }
 }

@@ -84,6 +84,23 @@ class WorkerStore @Inject constructor(
         context.workerDataStore.edit { it[KEY_LAST_ERROR] = message }
     }
 
+    /**
+     * Marks the "signed out" notification as posted. Returns `true` only for the first call
+     * after a sign-in, so the worker and its watchdog post it once (VYLEX-23).
+     */
+    suspend fun markSignInNotified(): Boolean {
+        var first = false
+        context.workerDataStore.edit {
+            first = it[KEY_SIGN_IN_NOTIFIED] != true
+            it[KEY_SIGN_IN_NOTIFIED] = true
+        }
+        return first
+    }
+
+    suspend fun clearSignInNotified() {
+        context.workerDataStore.edit { it.remove(KEY_SIGN_IN_NOTIFIED) }
+    }
+
     private companion object {
         const val HISTORY_SIZE = 20
         val KEY_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("enabled")
@@ -95,6 +112,7 @@ class WorkerStore @Inject constructor(
         val KEY_LAST_LATENCY_MS = intPreferencesKey("last_latency_ms")
         val KEY_LATENCY_HISTORY = stringPreferencesKey("latency_history")
         val KEY_PAUSE_REASON = stringPreferencesKey("pause_reason")
+        val KEY_SIGN_IN_NOTIFIED = androidx.datastore.preferences.core.booleanPreferencesKey("sign_in_notified")
     }
 }
 

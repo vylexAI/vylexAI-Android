@@ -6,6 +6,13 @@
     <string name="worker_notification_title">VylexAI is contributing compute</string>
     <string name="worker_notification_title_paused">VylexAI provider mode</string>
 
+    <!-- Signed out / expired sign-in (VYLEX-23) -->
+    <string name="signed_out_headline">Signed out — sign in to keep contributing</string>
+    <string name="signed_out_hint">Your phone stopped contributing because its sign-in ended. Sign in again to resume.</string>
+    <string name="signed_out_notification_title">Signed out of VylexAI</string>
+    <string name="signed_out_notification_text">Sign in to keep contributing.</string>
+    <string name="account_channel_name">Account</string>
+
     <!-- Operating-condition pause reasons (notification + provider dashboard) -->
     <string name="pause_reason_device_overheating">Paused — phone is overheating</string>
     <string name="pause_reason_battery_too_warm">Paused — battery too warm</string>

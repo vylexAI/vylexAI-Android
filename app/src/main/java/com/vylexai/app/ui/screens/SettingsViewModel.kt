@@ -2,6 +2,7 @@ package com.vylexai.app.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vylexai.app.data.auth.AuthTokenStore
 import com.vylexai.app.data.conditions.OperatingSettingsStore
 import com.vylexai.app.domain.conditions.NetworkPreference
 import com.vylexai.app.domain.conditions.OperatingSettings
@@ -15,8 +16,12 @@ import kotlinx.coroutines.launch
 /** Persisted provider operating settings shown on the Settings screen. */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val store: OperatingSettingsStore
+    private val store: OperatingSettingsStore,
+    tokens: AuthTokenStore
 ) : ViewModel() {
+
+    /** Drives the "Sign in" row, shown only while signed out (VYLEX-23). */
+    val signedIn: StateFlow<Boolean> = tokens.signedIn
 
     val operating: StateFlow<OperatingSettings> = store.settings.stateIn(
         scope = viewModelScope,

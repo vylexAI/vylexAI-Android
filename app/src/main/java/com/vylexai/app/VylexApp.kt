@@ -5,14 +5,22 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.vylexai.app.core.Shahada
+import com.vylexai.app.data.auth.SessionCoordinator
 import dagger.hilt.android.HiltAndroidApp
 import io.sentry.android.core.SentryAndroid
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 @HiltAndroidApp
 class VylexApp : Application(), Configuration.Provider {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
+
+    @Inject lateinit var session: SessionCoordinator
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
@@ -20,6 +28,7 @@ class VylexApp : Application(), Configuration.Provider {
         // Force-load the Shahada (and Taawwudh) magics at app start so they're
         // resident before any worker / network code runs.
         Shahada.touch()
+        session.start(appScope)
     }
 
     private fun initCrashReporting() {

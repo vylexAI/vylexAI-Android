@@ -17,9 +17,8 @@ import kotlinx.coroutines.launch
 /**
  * Drives the metric tiles on Provider + Client dashboards.
  *
- * Same pull-or-demo pattern as [WalletViewModel]: live numbers when a JWT
- * exists and the coordinator answers; curated demo numbers otherwise so the
- * dashboards read well even on a brand-new install.
+ * Live numbers from the coordinator only. Signed out (never signed in, or the token
+ * expired) shows a signed-out state with no figures at all — no demo numbers (VYLEX-23).
  */
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
@@ -31,12 +30,16 @@ class DashboardViewModel @Inject constructor(
     val state: StateFlow<DashboardUiState> = _state.asStateFlow()
 
     init {
-        refresh()
+        viewModelScope.launch {
+            tokenStore.signedIn.collect { signedIn ->
+                if (signedIn) refresh() else _state.value = SIGNED_OUT
+            }
+        }
     }
 
     fun refresh() {
         if (!tokenStore.isAuthenticated()) {
-            _state.value = DEMO_STATE
+            _state.value = SIGNED_OUT
             return
         }
         _state.update { it.copy(kind = DashboardKind.Loading) }
@@ -56,7 +59,7 @@ class DashboardViewModel @Inject constructor(
                 )
             }.onFailure { t ->
                 _state.value = when (t) {
-                    is VylexException.AuthExpired -> DEMO_STATE
+                    is VylexException.AuthExpired -> SIGNED_OUT
                     else -> DashboardUiState(kind = DashboardKind.Error, message = t.message)
                 }
             }
@@ -64,21 +67,11 @@ class DashboardViewModel @Inject constructor(
     }
 
     private companion object {
-        val DEMO_STATE = DashboardUiState(
-            kind = DashboardKind.Demo,
-            bsaiEarned = BigDecimal("24.38"),
-            bsaiSpent = BigDecimal("8.14"),
-            balanceBsai = BigDecimal("24.38"),
-            tasksCompleted = DEMO_TASKS,
-            contributionScore = DEMO_CONTRIB
-        )
-
-        const val DEMO_TASKS = 1284
-        const val DEMO_CONTRIB = 97
+        val SIGNED_OUT = DashboardUiState(kind = DashboardKind.SignedOut)
     }
 }
 
-enum class DashboardKind { Loading, Live, Demo, Error }
+enum class DashboardKind { Loading, Live, SignedOut, Error }
 
 data class DashboardUiState(
     val kind: DashboardKind,

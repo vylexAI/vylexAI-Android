@@ -1,9 +1,13 @@
 package com.vylexai.app.ui.screens
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vylexai.app.data.auth.AuthRepository
 import com.vylexai.app.data.net.VylexException
+import com.vylexai.app.ui.navigation.AUTH_MODE_ARG
+import com.vylexai.app.ui.navigation.AUTH_MODE_LOGIN
+import com.vylexai.app.ui.navigation.AUTH_MODE_REGISTER
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,10 +39,13 @@ data class AuthUiState(
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
-    private val repository: AuthRepository
+    private val repository: AuthRepository,
+    savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(AuthUiState())
+    private val _state = MutableStateFlow(
+        AuthUiState(mode = initialMode(savedStateHandle.get<String>(AUTH_MODE_ARG)))
+    )
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
 
     private val _events = MutableStateFlow<AuthEvent?>(null)
@@ -100,6 +107,13 @@ class AuthViewModel @Inject constructor(
 
     private fun AuthMode.flip(): AuthMode =
         if (this == AuthMode.Login) AuthMode.Register else AuthMode.Login
+}
+
+/** Nav argument → starting mode. Sign-in links pass "login"; anything else keeps the default. */
+internal fun initialMode(arg: String?): AuthMode = when (arg) {
+    AUTH_MODE_LOGIN -> AuthMode.Login
+    AUTH_MODE_REGISTER -> AuthMode.Register
+    else -> AuthMode.Login
 }
 
 private val EMAIL_RE = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")

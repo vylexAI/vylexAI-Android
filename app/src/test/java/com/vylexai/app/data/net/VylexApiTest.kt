@@ -64,7 +64,7 @@ class VylexApiTest {
         assertEquals(86400L, result.expiresIn)
     }
 
-    @Test fun `401 clears token and throws AuthExpired`() = runTest {
+    @Test fun `401 expires the token that was sent and throws AuthExpired`() = runTest {
         every { tokenStore.get() } returns "expired.jwt"
         server.enqueue(
             MockResponse().setResponseCode(401).setBody("""{"detail":"invalid_token"}""")
@@ -75,7 +75,33 @@ class VylexApiTest {
         } catch (_: VylexException.AuthExpired) {
             // expected
         }
-        verify { tokenStore.clear() }
+        verify(exactly = 1) { tokenStore.expire("expired.jwt") }
+    }
+
+    @Test fun `401 from login is a wrong password, not an expired session`() = runTest {
+        every { tokenStore.get() } returns "still.valid.jwt"
+        server.enqueue(
+            MockResponse().setResponseCode(401).setBody("""{"detail":"invalid_credentials"}""")
+        )
+        try {
+            api.login(LoginRequest("me@vylexai.com", "wrong-password"))
+            error("expected AuthExpired")
+        } catch (_: VylexException.AuthExpired) {
+            // expected: AuthViewModel renders it as "Invalid email or password."
+        }
+        verify(exactly = 0) { tokenStore.expire(any()) }
+        verify(exactly = 0) { tokenStore.clear() }
+    }
+
+    @Test fun `401 without a token does not sign anyone out`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(401))
+        try {
+            api.userStats()
+            error("expected AuthExpired")
+        } catch (_: VylexException.AuthExpired) {
+            // expected
+        }
+        verify(exactly = 0) { tokenStore.expire(any()) }
     }
 
     @Test fun `402 throws InsufficientFunds`() = runTest {

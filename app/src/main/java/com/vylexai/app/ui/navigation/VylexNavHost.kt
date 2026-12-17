@@ -1,10 +1,13 @@
 package com.vylexai.app.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.vylexai.app.ui.screens.AuthScreen
 import com.vylexai.app.ui.screens.ClientDashboardScreen
 import com.vylexai.app.ui.screens.DeviceScanScreen
@@ -18,8 +21,14 @@ import com.vylexai.app.ui.screens.WalletScreen
 import com.vylexai.app.ui.screens.WorkerStatusScreen
 
 @Composable
-fun VylexNavHost(navController: NavHostController = rememberNavController()) {
-    NavHost(navController = navController, startDestination = Routes.Splash) {
+fun VylexNavHost(
+    navController: NavHostController = rememberNavController(),
+    openSignIn: Boolean = false
+) {
+    val signIn = { navController.navigate(Routes.SignIn) { launchSingleTop = true } }
+    val startDestination = if (openSignIn) Routes.ProviderDashboard else Routes.Splash
+
+    NavHost(navController = navController, startDestination = startDestination) {
         composable(Routes.Splash) {
             SplashScreen(onDone = {
                 navController.navigate(Routes.Onboarding) {
@@ -34,18 +43,30 @@ fun VylexNavHost(navController: NavHostController = rememberNavController()) {
                 }
             })
         }
-        composable(Routes.Auth) {
-            AuthScreen(
-                onAuthenticated = {
-                    navController.navigate(Routes.ModeSelect) {
-                        popUpTo(Routes.Auth) { inclusive = true }
-                    }
-                },
-                onSkipDemo = {
+        composable(
+            route = Routes.Auth,
+            arguments = listOf(
+                navArgument(AUTH_MODE_ARG) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) {
+            val afterAuth: () -> Unit = {
+                // Signing in again from the dashboard / settings / notification: go back.
+                // First run (nothing underneath): carry on into the app.
+                if (navController.previousBackStackEntry != null) {
+                    navController.popBackStack()
+                } else {
                     navController.navigate(Routes.ModeSelect) {
                         popUpTo(Routes.Auth) { inclusive = true }
                     }
                 }
+            }
+            AuthScreen(
+                onAuthenticated = afterAuth,
+                onSkipDemo = afterAuth
             )
         }
         composable(Routes.ModeSelect) {
@@ -69,7 +90,8 @@ fun VylexNavHost(navController: NavHostController = rememberNavController()) {
                 onOpenWorker = { navController.navigate(Routes.WorkerStatus) },
                 onOpenWallet = { navController.navigate(Routes.Wallet) },
                 onOpenDevice = { navController.navigate(Routes.DeviceState) },
-                onOpenSettings = { navController.navigate(Routes.Settings) }
+                onOpenSettings = { navController.navigate(Routes.Settings) },
+                onSignIn = signIn
             )
         }
         composable(Routes.ClientDashboard) {
@@ -86,10 +108,10 @@ fun VylexNavHost(navController: NavHostController = rememberNavController()) {
             WorkerStatusScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.Wallet) {
-            WalletScreen(onBack = { navController.popBackStack() })
+            WalletScreen(onBack = { navController.popBackStack() }, onSignIn = signIn)
         }
         composable(Routes.Settings) {
-            SettingsScreen(onBack = { navController.popBackStack() })
+            SettingsScreen(onBack = { navController.popBackStack() }, onSignIn = signIn)
         }
         composable(Routes.DeviceState) {
             // Reuse the real-data DeviceScanScreen here (it pulls live values
@@ -97,5 +119,9 @@ fun VylexNavHost(navController: NavHostController = rememberNavController()) {
             // mock specs is intentionally not wired into navigation anymore.
             DeviceScanScreen(onDone = { navController.popBackStack() })
         }
+    }
+
+    LaunchedEffect(openSignIn) {
+        if (openSignIn) signIn()
     }
 }

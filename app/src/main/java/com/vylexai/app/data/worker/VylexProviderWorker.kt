@@ -14,6 +14,7 @@ import com.vylexai.app.R
 import com.vylexai.app.core.Shahada
 import com.vylexai.app.core.Taawwudh
 import com.vylexai.app.data.auth.AuthTokenStore
+import com.vylexai.app.data.auth.SignInNotifier
 import com.vylexai.app.data.conditions.GateSnapshot
 import com.vylexai.app.data.conditions.OperatingGate
 import com.vylexai.app.data.conditions.labelRes
@@ -63,12 +64,16 @@ class VylexProviderWorker @AssistedInject constructor(
     private val deviceIds: DeviceIdProvider,
     private val store: WorkerStore,
     private val integrity: PlayIntegrityTokenProvider,
-    private val gate: OperatingGate
+    private val gate: OperatingGate,
+    private val controller: WorkerController,
+    private val signInNotifier: SignInNotifier
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun getForegroundInfo(): ForegroundInfo = buildForegroundInfo(0, null)
 
     override suspend fun doWork(): Result = coroutineScope {
+        // Signed out (or the token expired): no local-only mode any more (VYLEX-23).
+        if (!tokens.isAuthenticated()) return@coroutineScope stopForSignIn()
         setForeground(buildForegroundInfo(0, null))
         store.setEnabled(true)
         // Hot view of the gate for this invocation; the collector is cancelled on exit.
@@ -83,7 +88,6 @@ class VylexProviderWorker @AssistedInject constructor(
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     private suspend fun runLoop(conditions: StateFlow<GateSnapshot>): Result {
         val deviceId = deviceIds.get()
-        val authenticated = tokens.isAuthenticated()
 
         var completed = 0
         try {
@@ -94,13 +98,10 @@ class VylexProviderWorker @AssistedInject constructor(
                 val live = conditions.value.conditions
 
                 // 1. Pull a server-dispatched task first (best-effort).
-                //    On network/auth failure we fall through to local-only inference
-                //    so the local UI still shows meaningful telemetry.
-                val serverTask = if (authenticated) {
-                    runCatching { tasks.nextTask(deviceId) }.getOrNull()
-                } else {
-                    null
-                }
+                if (!tokens.isAuthenticated()) return stopForSignIn()
+                val serverTask = runCatching { tasks.nextTask(deviceId) }.getOrNull()
+                // A 401 drops the token (ErrorMappingInterceptor): stop instead of carrying on.
+                if (!tokens.isAuthenticated()) return stopForSignIn()
 
                 // 2. Resolve the input. Server tasks carry `input_ref = "local:<id>"`
                 //    pointing into our bundled gallery — same input across all devices
@@ -122,7 +123,7 @@ class VylexProviderWorker @AssistedInject constructor(
                 val labelHash = result.top1?.label.orEmpty()
 
                 // 4. Submit result (if we had a server task) and heartbeat.
-                if (authenticated) {
+                run {
                     runCatching {
                         val integrityToken = integrity.tokenOrNull(
                             requestHash = "$deviceId:$labelHash"
@@ -182,6 +183,18 @@ class VylexProviderWorker @AssistedInject constructor(
             store.recordError(Taawwudh.tag(e.message ?: "worker_failed"))
             return Result.retry()
         }
+    }
+
+    /**
+     * The coordinator no longer accepts our token (or there never was one). Stop the loop,
+     * keep the user's on/off intent, and tell the user once (VYLEX-23). [SessionCoordinator]
+     * re-arms the loop after the next sign-in.
+     */
+    private suspend fun stopForSignIn(): Result {
+        store.setPauseReason(null)
+        if (store.markSignInNotified()) signInNotifier.show()
+        controller.cancelLoop()
+        return Result.success()
     }
 
     /**

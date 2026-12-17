@@ -5,6 +5,7 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import okhttp3.Interceptor
+import okhttp3.Request
 import okhttp3.Response
 
 /**
@@ -35,7 +36,14 @@ class ErrorMappingInterceptor @Inject constructor(
 
         when {
             response.code == HTTP_UNAUTHORIZED -> {
-                tokenStore.clear()
+                // Only a rejected session token signs the user out (VYLEX-23). A 401 from
+                // /auth/login means "wrong password", and a 401 for a request sent with an
+                // older token must not wipe a newer login.
+                val request = chain.request()
+                val sentToken = request.header(HEADER_AUTHORIZATION)?.removePrefix(BEARER_PREFIX)
+                if (!sentToken.isNullOrBlank() && !isAuthEndpoint(request)) {
+                    tokenStore.expire(sentToken)
+                }
                 response.close()
                 throw VylexException.AuthExpired()
             }
@@ -55,8 +63,15 @@ class ErrorMappingInterceptor @Inject constructor(
         return response
     }
 
+    private fun isAuthEndpoint(request: Request): Boolean {
+        val segments = request.url.pathSegments.filter { it.isNotEmpty() }
+        return segments.size >= 2 && segments[segments.size - 2] == "auth"
+    }
+
     private companion object {
         const val MAX_ERROR_BODY_BYTES = 4_096L
+        const val HEADER_AUTHORIZATION = "Authorization"
+        const val BEARER_PREFIX = "Bearer "
 
         // HTTP status codes (RFC 9110) given domain-meaningful names here so the
         // `when` branches read as intent, not magic numbers.

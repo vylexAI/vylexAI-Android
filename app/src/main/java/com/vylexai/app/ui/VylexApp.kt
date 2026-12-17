@@ -5,8 +5,8 @@ import com.vylexai.app.ui.components.VylexBackdrop
 import com.vylexai.app.ui.navigation.VylexNavHost
 
 @Composable
-fun VylexApp() {
+fun VylexApp(openSignIn: Boolean = false) {
     VylexBackdrop {
-        VylexNavHost()
+        VylexNavHost(openSignIn = openSignIn)
     }
 }
