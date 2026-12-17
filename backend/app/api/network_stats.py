@@ -14,7 +14,6 @@ from sqlalchemy import func, select
 from app.deps import DbSession
 from app.models import Device, Job, JobState, LedgerEntry, Task, TaskState, User
 
-
 router = APIRouter(prefix="/network", tags=["network"])
 
 

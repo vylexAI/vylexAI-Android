@@ -24,7 +24,7 @@ if URL:
 
 @pytest.mark.asyncio
 async def test_task_flow() -> None:
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True)
+    await asyncio.to_thread(subprocess.run, [sys.executable, "-m", "alembic", "upgrade", "head"], check=True)
 
     import httpx
     from sqlalchemy import func, select, text, update

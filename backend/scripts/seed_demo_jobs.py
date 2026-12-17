@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import sys
 import uuid
 from decimal import Decimal
 
@@ -26,7 +25,6 @@ from sqlalchemy import func, select
 
 from app.core.database import SessionLocal
 from app.models import Job, JobState, LedgerEntry, Task, TaskState, User
-
 
 SAMPLES = ["retriever", "espresso", "pizza", "sunflower", "tabby"]
 TASK_TYPE = "image_classification"

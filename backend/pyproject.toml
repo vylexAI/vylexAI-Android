@@ -39,6 +39,13 @@ target-version = "py312"
 select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "ASYNC"]
 ignore = ["B008"]  # FastAPI's Depends(...) in parameter defaults is idiomatic
 
+[tool.ruff.lint.per-file-ignores]
+# Locked religious-text byte sequences: keep the explicit encode("utf-8") as written.
+"app/core/shahada.py" = ["UP012"]
+"tests/test_shahada.py" = ["UP012", "SIM300"]
+# Email copy is long prose (rewrite pending, VYLEX-35).
+"app/core/email.py" = ["E501"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 
