@@ -8,12 +8,12 @@ import com.vylexai.app.data.net.dto.JobCreateRequest
 import com.vylexai.app.data.net.dto.JobResponse
 import com.vylexai.app.data.net.dto.LoginRequest
 import com.vylexai.app.data.net.dto.RegisterRequest
-import com.vylexai.app.data.net.dto.TaskResponse
 import com.vylexai.app.data.net.dto.TaskResultAck
 import com.vylexai.app.data.net.dto.TaskResultRequest
 import com.vylexai.app.data.net.dto.TokenResponse
 import com.vylexai.app.data.net.dto.UserStatsResponse
 import com.vylexai.app.data.net.dto.WalletResponse
+import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
@@ -40,8 +40,10 @@ interface VylexApi {
     suspend fun listDeviceProfiles(): List<DeviceProfileResponse>
 
     // task dispatch (provider side)
+    // Raw body: the coordinator answers `200 null` when the queue is empty, which the JSON
+    // converter cannot map to a nullable type. TaskRepository decodes it.
     @GET("tasks/next")
-    suspend fun nextTask(@Query("device_id") deviceId: String): TaskResponse?
+    suspend fun nextTask(@Query("device_id") deviceId: String): ResponseBody
 
     @POST("tasks/result")
     suspend fun submitTaskResult(@Body body: TaskResultRequest): TaskResultAck

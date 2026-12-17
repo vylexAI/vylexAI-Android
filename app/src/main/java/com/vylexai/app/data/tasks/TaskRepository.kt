@@ -9,6 +9,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.serialization.json.Json
 
 interface TaskRepository {
     suspend fun nextTask(deviceId: String): TaskResponse?
@@ -23,10 +24,16 @@ interface TaskRepository {
 
 @Singleton
 class TaskRepositoryImpl @Inject constructor(
-    private val api: VylexApi
+    private val api: VylexApi,
+    private val json: Json
 ) : TaskRepository {
 
-    override suspend fun nextTask(deviceId: String): TaskResponse? = api.nextTask(deviceId)
+    /** `null` when the queue is empty (the coordinator answers `200 null`). */
+    override suspend fun nextTask(deviceId: String): TaskResponse? {
+        val body = api.nextTask(deviceId).use { it.string() }.trim()
+        if (body.isEmpty() || body == "null") return null
+        return json.decodeFromString(TaskResponse.serializer(), body)
+    }
 
     override suspend fun submitResult(
         taskId: String,

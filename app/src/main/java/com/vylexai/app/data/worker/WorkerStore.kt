@@ -36,7 +36,9 @@ class WorkerStore @Inject constructor(
                 ?.mapNotNull { v -> v.toIntOrNull() }
                 ?: emptyList(),
             pauseReason = it[KEY_PAUSE_REASON]
-                ?.let { name -> PauseReason.entries.firstOrNull { r -> r.name == name } }
+                ?.let { name -> PauseReason.entries.firstOrNull { r -> r.name == name } },
+            activity = it[KEY_ACTIVITY]
+                ?.let { name -> WorkerActivity.entries.firstOrNull { a -> a.name == name } }
         )
     }
 
@@ -47,7 +49,17 @@ class WorkerStore @Inject constructor(
         context.workerDataStore.edit {
             it[KEY_ENABLED] = value
             if (value) it[KEY_LAST_STARTED] = System.currentTimeMillis()
-            if (!value) it.remove(KEY_PAUSE_REASON)
+            if (!value) {
+                it.remove(KEY_PAUSE_REASON)
+                it.remove(KEY_ACTIVITY)
+            }
+        }
+    }
+
+    /** What the running loop is doing right now; `null` = not running. */
+    suspend fun setActivity(activity: WorkerActivity?) {
+        context.workerDataStore.edit {
+            if (activity == null) it.remove(KEY_ACTIVITY) else it[KEY_ACTIVITY] = activity.name
         }
     }
 
@@ -112,6 +124,7 @@ class WorkerStore @Inject constructor(
         val KEY_LAST_LATENCY_MS = intPreferencesKey("last_latency_ms")
         val KEY_LATENCY_HISTORY = stringPreferencesKey("latency_history")
         val KEY_PAUSE_REASON = stringPreferencesKey("pause_reason")
+        val KEY_ACTIVITY = stringPreferencesKey("activity")
         val KEY_SIGN_IN_NOTIFIED = androidx.datastore.preferences.core.booleanPreferencesKey("sign_in_notified")
     }
 }
@@ -125,5 +138,18 @@ data class WorkerSnapshot(
     val lastError: String?,
     val lastLatencyMs: Int,
     val latencyHistoryMs: List<Int>,
-    val pauseReason: PauseReason? = null
+    val pauseReason: PauseReason? = null,
+    val activity: WorkerActivity? = null
 )
+
+/** Loop state shown in the notification and on the dashboard. */
+enum class WorkerActivity {
+    /** Loop started, first poll not answered yet. */
+    STARTING,
+
+    /** The coordinator has no task for us; polling with back-off (VYLEX-25). */
+    WAITING_FOR_TASKS,
+
+    /** Running or submitting a server task. */
+    WORKING
+}

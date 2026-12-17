@@ -5,6 +5,9 @@
     <!-- Provider worker notification -->
     <string name="worker_notification_title">VylexAI is contributing compute</string>
     <string name="worker_notification_title_paused">VylexAI provider mode</string>
+    <string name="worker_starting">Starting…</string>
+    <string name="worker_waiting_for_tasks">Waiting for tasks</string>
+    <string name="worker_working">Working on a network task</string>
 
     <!-- Signed out / expired sign-in (VYLEX-23) -->
     <string name="signed_out_headline">Signed out — sign in to keep contributing</string>
