@@ -96,8 +96,9 @@ private fun BatteryHintCard() {
                 onClick = {
                     val open = runCatching {
                         context.startActivity(
-                            android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                     }
                     if (open.isFailure) {
@@ -120,7 +121,12 @@ private fun BatteryHintCard() {
 }
 
 @Composable
-private fun WorkerToggleButton(isRunning: Boolean, signedIn: Boolean, onStart: () -> Unit, onPause: () -> Unit) {
+private fun WorkerToggleButton(
+    isRunning: Boolean,
+    signedIn: Boolean,
+    onStart: () -> Unit,
+    onPause: () -> Unit
+) {
     androidx.compose.material3.Button(
         onClick = { if (isRunning) onPause() else onStart() },
         enabled = signedIn,

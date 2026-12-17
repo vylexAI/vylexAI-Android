@@ -3,6 +3,7 @@ package com.vylexai.app.data.worker
 import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -153,7 +154,7 @@ class WorkerStore @Inject constructor(
 
     private companion object {
         const val HISTORY_SIZE = 20
-        val KEY_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("enabled")
+        val KEY_ENABLED = booleanPreferencesKey("enabled")
         val LEGACY_TASKS_TODAY = intPreferencesKey("tasks_today")
         val LEGACY_BSAI_TODAY = doublePreferencesKey("bsai_today")
         val KEY_TALLY_ACCOUNT = stringPreferencesKey("tally_account")
@@ -169,7 +170,7 @@ class WorkerStore @Inject constructor(
         val KEY_LATENCY_HISTORY = stringPreferencesKey("latency_history")
         val KEY_PAUSE_REASON = stringPreferencesKey("pause_reason")
         val KEY_ACTIVITY = stringPreferencesKey("activity")
-        val KEY_SIGN_IN_NOTIFIED = androidx.datastore.preferences.core.booleanPreferencesKey("sign_in_notified")
+        val KEY_SIGN_IN_NOTIFIED = booleanPreferencesKey("sign_in_notified")
     }
 }
 

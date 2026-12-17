@@ -71,7 +71,7 @@ class WorkerController @Inject constructor(
             PERIODIC_INTERVAL_MINUTES,
             TimeUnit.MINUTES
         )
-            .setInputData(workDataOf(VylexProviderWorker.KEY_MODE to VylexProviderWorker.MODE_WATCHDOG))
+            .setInputData(workDataOf(KEY_MODE to VylexProviderWorker.MODE_WATCHDOG))
             .build()
         // UPDATE (not KEEP) so installs upgraded from <= 0.1.13 drop the old constraints and
         // turn their periodic job, which used to run a second loop, into the watchdog.
@@ -88,11 +88,12 @@ class WorkerController @Inject constructor(
     // foreground service.
     private fun loopRequest() = OneTimeWorkRequestBuilder<VylexProviderWorker>()
         .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-        .setInputData(workDataOf(VylexProviderWorker.KEY_MODE to VylexProviderWorker.MODE_LOOP))
+        .setInputData(workDataOf(KEY_MODE to VylexProviderWorker.MODE_LOOP))
         .build()
 
     private companion object {
         const val PERIODIC_INTERVAL_MINUTES = 15L
         const val LOOP_WORK_NAME = VylexProviderWorker.WORK_NAME + ":oneshot"
+        const val KEY_MODE = VylexProviderWorker.KEY_MODE
     }
 }

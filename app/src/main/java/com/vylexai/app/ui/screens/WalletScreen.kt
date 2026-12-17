@@ -93,7 +93,11 @@ private fun BalanceHero(state: WalletUiState) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = if (state.kind == WalletKind.SignedOut) "—" else formatBsaiPrecise(state.balanceBsai),
+                text = if (state.kind == WalletKind.SignedOut) {
+                    "—"
+                } else {
+                    formatBsaiPrecise(state.balanceBsai)
+                },
                 style = MaterialTheme.typography.displayLarge,
                 color = VylexPalette.Ink900
             )

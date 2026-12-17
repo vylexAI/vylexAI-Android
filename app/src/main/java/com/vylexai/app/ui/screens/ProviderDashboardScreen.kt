@@ -19,28 +19,19 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.vylexai.app.R
-import com.vylexai.app.data.conditions.labelRes
-import com.vylexai.app.data.worker.WorkerActivity
 import com.vylexai.app.ui.components.GlassCard
 import com.vylexai.app.ui.components.MetricTile
-import com.vylexai.app.ui.components.PrimaryButton
 import com.vylexai.app.ui.components.SectionTitle
-import com.vylexai.app.ui.components.StatusChip
-import com.vylexai.app.ui.components.StatusTone
 import com.vylexai.app.ui.components.VylexBackdrop
 import com.vylexai.app.ui.theme.VylexPalette
 import com.vylexai.app.ui.theme.VylexTheme
@@ -60,9 +51,7 @@ fun ProviderDashboardScreen(
     // Signed out (token expired or never signed in): the loop is stopped, so never show
     // "Active" or any figures (VYLEX-23).
     val signedOut = dash.kind == DashboardKind.SignedOut
-    val active = worker.enabled && !signedOut
-    val pauseReason = worker.pauseReason.takeIf { active }
-    val waiting = active && pauseReason == null && worker.activity == WorkerActivity.WAITING_FOR_TASKS
+    val status = nodeStatus(signedOut, worker)
 
     Column(
         modifier = Modifier
@@ -93,66 +82,12 @@ fun ProviderDashboardScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusChip(
-                        text = when {
-                            signedOut -> "Signed out"
-                            active && pauseReason == null -> "Active"
-                            else -> "Paused"
-                        },
-                        tone = when {
-                            signedOut -> StatusTone.Warning
-                            !active -> StatusTone.Idle
-                            pauseReason != null -> StatusTone.Warning
-                            else -> StatusTone.Active
-                        }
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Switch(
-                        checked = active,
-                        onCheckedChange = workerViewModel::setActive,
-                        enabled = !signedOut,
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = VylexPalette.Cyan400,
-                            checkedThumbColor = VylexPalette.Ink900,
-                            uncheckedTrackColor = VylexPalette.Ink500
-                        )
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = when {
-                        signedOut -> stringResource(R.string.signed_out_headline)
-                        pauseReason != null -> stringResource(pauseReason.labelRes)
-                        waiting -> stringResource(R.string.worker_waiting_for_tasks)
-                        active -> "Your node is serving the network."
-                        else -> "Node paused — flip the switch to start contributing."
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = VylexPalette.Text100
-                )
-                Text(
-                    text = when {
-                        signedOut -> stringResource(R.string.signed_out_hint)
-                        pauseReason != null -> stringResource(R.string.pause_reason_hint)
-                        active && worker.acceptedToday > 0 ->
-                            "Today · ${worker.acceptedToday} tasks accepted · " +
-                                "${formatBsaiPrecise(worker.bsaiToday)} BSAI"
-                        waiting -> stringResource(R.string.worker_waiting_hint)
-                        else -> "Tasks run on a charger with a healthy battery and your chosen network."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = VylexPalette.Text500,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-                if (signedOut) {
-                    Spacer(Modifier.height(16.dp))
-                    PrimaryButton(text = "Sign in", onClick = onSignIn)
-                }
-            }
-        }
+        StatusCard(
+            status = status,
+            worker = worker,
+            onToggle = workerViewModel::setActive,
+            onSignIn = onSignIn
+        )
 
         if (!signedOut) {
             MetricTiles(dash = dash, todayTasks = worker.acceptedToday)

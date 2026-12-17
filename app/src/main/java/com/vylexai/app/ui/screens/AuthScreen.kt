@@ -36,10 +36,7 @@ import com.vylexai.app.ui.theme.VylexPalette
 import com.vylexai.app.ui.theme.VylexTheme
 
 @Composable
-fun AuthScreen(
-    onAuthenticated: () -> Unit,
-    viewModel: AuthViewModel = hiltViewModel()
-) {
+fun AuthScreen(onAuthenticated: () -> Unit, viewModel: AuthViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val event by viewModel.events.collectAsStateWithLifecycle()
 

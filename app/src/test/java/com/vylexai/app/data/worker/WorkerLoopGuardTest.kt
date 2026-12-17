@@ -12,7 +12,12 @@ class WorkerLoopGuardTest {
     @Test fun `a second loop gives up while the first runs`() = runTest {
         val guard = WorkerLoopGuard()
         val release = CompletableDeferred<Unit>()
-        val first = async { guard.runExclusive(waitMs = 1_000L) { release.await(); "first" } }
+        val first = async {
+            guard.runExclusive(waitMs = 1_000L) {
+                release.await()
+                "first"
+            }
+        }
         testScheduler.runCurrent()
 
         val second = guard.runExclusive(waitMs = 30_000L) { "second" }

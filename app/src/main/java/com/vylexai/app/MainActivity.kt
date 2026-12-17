@@ -20,8 +20,9 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    // Tester opt-in: the worker and "signed out" notifications only show if granted.
     private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* tester opt-in: foreground notification only shows if granted */ }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
