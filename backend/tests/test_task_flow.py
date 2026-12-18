@@ -162,6 +162,10 @@ async def test_task_flow() -> None:
                 LedgerEntry.user_id == calib, LedgerEntry.kind == "payment")))
             assert spent <= feeder.DAILY_CAP
 
-        # Public stats do not count system accounts as users.
+        # Public stats do not count system accounts as users. Accepted: the calibration task on a1,
+        # and the two majority replicas on a2 and b2 (VYLEX-36).
         s = (await c.get("/network/stats")).json()
         assert s["users_total"] == 2, s
+        assert s["users_with_verified_task"] == 2, s
+        assert s["devices_earned_24h"] == 3, s
+        assert (s["tasks_completed"], s["tasks_completed_calibration"]) == (3, 1), s
