@@ -24,10 +24,8 @@ def init_sentry() -> bool:
         return False
     try:
         import sentry_sdk
-        from sentry_sdk.integrations.fastapi import FastApiIntegration
-        from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
-        from sentry_sdk.integrations.starlette import StarletteIntegration
 
+        # FastAPI, Starlette and SQLAlchemy integrations switch themselves on when installed.
         sentry_sdk.init(
             dsn=settings.sentry_dsn,
             environment=settings.env,
@@ -35,11 +33,6 @@ def init_sentry() -> bool:
             send_default_pii=False,
             max_request_body_size="never",
             include_local_variables=False,
-            integrations=[
-                StarletteIntegration(transaction_style="endpoint"),
-                FastApiIntegration(transaction_style="endpoint"),
-                SqlalchemyIntegration(),
-            ],
         )
     except Exception as exc:  # never let error tracking stop the coordinator from starting
         log.warning("sentry: init failed: %s", exc)
