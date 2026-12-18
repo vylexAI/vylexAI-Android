@@ -6,7 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import auth, devices, heartbeat, jobs, network_stats, tasks, wallet_stats
 from app.core.config import settings
+from app.core.observability import init_sentry
 from app.core.shahada import SHAHADA_MAGIC_U64
+
+# Before the app is built, so the SDK can instrument it. No-op without SENTRY_DSN.
+init_sentry()
 
 
 @asynccontextmanager

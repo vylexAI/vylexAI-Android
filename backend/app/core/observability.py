@@ -1,8 +1,11 @@
-"""Sentry initialization.
+"""Error tracking (Sentry SDK; the self-hosted GlitchTip speaks the same protocol).
 
-No-op when `settings.sentry_dsn` is unset. Called once from
-`app/main.py` *before* the FastAPI app is constructed so the SDK can
-auto-instrument the ASGI middleware.
+No-op when the `SENTRY_DSN` env var (`settings.sentry_dsn`) is unset or empty. Called once
+from `app/main.py` *before* the FastAPI app is constructed so the SDK can instrument it.
+
+No personal data leaves the server: no IPs, cookies or auth headers (send_default_pii=False),
+no request bodies (they carry emails and passwords on /auth/*), and no local variables in
+stack frames (a request model's repr would show the same fields).
 """
 
 from __future__ import annotations
@@ -14,13 +17,13 @@ from app.core.config import settings
 log = logging.getLogger(__name__)
 
 
-def init_sentry() -> None:
+def init_sentry() -> bool:
+    """Start the SDK if a DSN is configured. Returns whether it was started."""
     if not settings.sentry_dsn:
         log.debug("sentry: no DSN, skipping init")
-        return
+        return False
     try:
         import sentry_sdk
-        from sentry_sdk.integrations.asgi import SentryAsgiMiddleware  # noqa: F401
         from sentry_sdk.integrations.fastapi import FastApiIntegration
         from sentry_sdk.integrations.sqlalchemy import SqlalchemyIntegration
         from sentry_sdk.integrations.starlette import StarletteIntegration
@@ -30,14 +33,16 @@ def init_sentry() -> None:
             environment=settings.env,
             traces_sample_rate=settings.sentry_traces_sample_rate,
             send_default_pii=False,
+            max_request_body_size="never",
+            include_local_variables=False,
             integrations=[
                 StarletteIntegration(transaction_style="endpoint"),
                 FastApiIntegration(transaction_style="endpoint"),
                 SqlalchemyIntegration(),
             ],
         )
-        log.info("sentry: initialized for env=%s", settings.env)
-    except ImportError:
-        log.warning("sentry: sentry-sdk not installed; skipping (add to pyproject.toml)")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # never let error tracking stop the coordinator from starting
         log.warning("sentry: init failed: %s", exc)
+        return False
+    log.info("sentry: initialized for env=%s", settings.env)
+    return True
