@@ -55,6 +55,10 @@ def send_email_background(*, to: str, subject: str, html: str) -> None:
     asyncio.create_task(_post(payload))
 
 
+# Copy rules (VYLEX-35): BSAI is the "BSAI contributor credit", never a token, coin or
+# currency; no supply cap, no redeemability, no earnings promises; payout wording matches
+# vylexai.com; "distributed", never "decentralized". English only: /auth/register carries no
+# language, so there is nothing to pick another language from.
 WELCOME_HTML = """\
 <!doctype html>
 <html lang="en">
@@ -64,20 +68,23 @@ WELCOME_HTML = """\
       <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#111826;border:1px solid #283249;border-radius:16px;">
         <tr><td style="padding:36px 36px 24px;">
           <div style="font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#FFD166;margin-bottom:14px;">VylexAI</div>
-          <h1 style="margin:0 0 12px;font-size:24px;line-height:1.2;color:#F3F6FB;">Welcome to the network.</h1>
+          <h1 style="margin:0 0 12px;font-size:24px;line-height:1.2;color:#F3F6FB;">Welcome to VylexAI.</h1>
           <p style="margin:0 0 16px;color:#B8C3D9;line-height:1.55;">
-            Your VylexAI account is live. Open the Android app, switch on Provider Mode while charging on Wi-Fi, and your phone joins a global decentralized AI compute network.
+            Your account is ready. One step left: open the VylexAI app while your phone is charging and on Wi-Fi, and switch on provider mode. Your phone then runs small AI tasks in the background, as part of a distributed network of smartphones.
           </p>
           <p style="margin:0 0 16px;color:#B8C3D9;line-height:1.55;">
-            Every verified AI task and storage contribution earns you BSAI — a fixed-supply network unit (21,000,000 hard cap). During Technical Preview the BSAI balance is simulated; redeemability rolls out once our regulatory framework is in place.
+            For every verified task, your device is credited with BSAI, our contributor credit. It shows how much your phone has contributed. Payouts are planned after the beta; they depend on real network activity and will go out by SEPA bank transfer or PayPal.
+          </p>
+          <p style="margin:0 0 16px;color:#B8C3D9;line-height:1.55;">
+            VylexAI is in beta. Thanks for being part of it early.
           </p>
           <p style="margin:24px 0 0;">
-            <a href="https://vylexai.com" style="display:inline-block;background:#1AC8FF;color:#0A0F18;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600;">Open vylexai.com</a>
+            <a href="https://vylexai.com" style="display:inline-block;background:#1AC8FF;color:#0A0F18;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:600;">Visit vylexai.com</a>
           </p>
         </td></tr>
         <tr><td style="padding:20px 36px 28px;border-top:1px solid #283249;color:#7B8AA5;font-size:12px;line-height:1.6;">
-          You're receiving this because you registered for VylexAI. If this wasn't you, just ignore — no account is active without confirmation.<br/>
-          Dudaev Systems UG · Cottbus, Germany · <a href="https://vylexai.com/en/impressum" style="color:#7B8AA5;">Impressum</a>
+          You're receiving this because this email address was used to create a VylexAI account. If that wasn't you, you can <a href="https://vylexai.com/en/account-deletion" style="color:#7B8AA5;">ask us to delete it</a>.<br/>
+          Made in Germany by Dudaev Systems UG · Cottbus · <a href="https://vylexai.com/en/impressum" style="color:#7B8AA5;">Impressum</a>
         </td></tr>
       </table>
     </td></tr>

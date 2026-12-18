@@ -43,7 +43,7 @@ ignore = ["B008"]  # FastAPI's Depends(...) in parameter defaults is idiomatic
 # Locked religious-text byte sequences: keep the explicit encode("utf-8") as written.
 "app/core/shahada.py" = ["UP012"]
 "tests/test_shahada.py" = ["UP012", "SIM300"]
-# Email copy is long prose (rewrite pending, VYLEX-35).
+# Email copy: inline-styled HTML, one line per paragraph.
 "app/core/email.py" = ["E501"]
 
 [tool.pytest.ini_options]
