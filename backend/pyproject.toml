@@ -19,7 +19,7 @@ dependencies = [
     "google-auth>=2.36.0",
     "greenlet>=3.0.0",
     "psycopg2-binary>=2.9",
-    "sentry-sdk[fastapi,sqlalchemy]>=2.20.0",
+    "sentry-sdk[fastapi,sqlalchemy]>=2.20.0,<3",  # 3.x replaced the privacy options used in app/core/observability.py
 ]
 
 [project.optional-dependencies]
@@ -43,7 +43,7 @@ ignore = ["B008"]  # FastAPI's Depends(...) in parameter defaults is idiomatic
 # Locked religious-text byte sequences: keep the explicit encode("utf-8") as written.
 "app/core/shahada.py" = ["UP012"]
 "tests/test_shahada.py" = ["UP012", "SIM300"]
-# Email copy is long prose (rewrite pending, VYLEX-35).
+# Email copy: inline-styled HTML, one line per paragraph.
 "app/core/email.py" = ["E501"]
 
 [tool.pytest.ini_options]
